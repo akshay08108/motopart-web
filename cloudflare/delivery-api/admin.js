@@ -1,4 +1,5 @@
 import { ACTIVE_DELIVERY_STATES, DeliveryError, RIDER_HEARTBEAT_MAX_AGE_MS } from "../../functions/rider-core.js";
+import { isValidUpiId } from "../../lib/upi-payments.ts";
 import { RestTimestamp, SERVER_TIMESTAMP } from "./firestore-rest.js";
 
 const pageSize = 25;
@@ -173,6 +174,13 @@ export async function handleAdminEndpoint({ name, authorization, auth, env, data
     }
     if (input.action === "recordRiderPayout") return recordRiderPayout(database(), input, identity.uid);
     if (["riderEarnings", "riderPayoutHistory"].includes(input.view)) return listRiderPayouts(database(), env.FIREBASE_PROJECT_ID, input);
+    if (input.view === "riderPayoutSettings") {
+      if (!safeId(input.riderId)) return invalid();
+      const settings = (await database().doc(`riders/${input.riderId}/payoutSettings/default`).get()).data();
+      return typeof settings?.upiId === "string" && isValidUpiId(settings.upiId)
+        ? { upiId: settings.upiId.trim(), updatedAt: timestamp(settings.updatedAt) }
+        : { upiId: null, updatedAt: null };
+    }
     return readAdmin(input, env, database);
   }
   if (!safeId(identity.uid) || identity.uid === env.PARTX_ADMIN_UID) throw new DeliveryError("permission-denied", "A PartX profile is required.");

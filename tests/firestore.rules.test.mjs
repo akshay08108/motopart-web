@@ -22,6 +22,37 @@ test("rider payout receipts are private to the Worker, even for the rider and ow
   }
 });
 
+test("riders can manage their own private payout UPI ID without sharing it with dispatch", async () => {
+  const riderId = "payout-rider";
+  const path = `riders/${riderId}/payoutSettings/default`;
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "users", riderId), { roles: ["rider"], activeRole: "rider", riderSelfRegistered: true });
+    await setDoc(doc(db, "riders", riderId), { active: true });
+  });
+  const rider = environment.authenticatedContext(riderId, { email_verified: true }).firestore();
+  const unverified = environment.authenticatedContext(riderId).firestore();
+  const payment = doc(rider, path);
+  const data = { upiId: "rider.name@bank", updatedAt: serverTimestamp() };
+  await assertFails(setDoc(doc(unverified, path), data));
+  await assertFails(setDoc(payment, { ...data, upiId: "invalid" }));
+  await assertFails(setDoc(payment, { ...data, upiId: " name@bank " }));
+  await assertFails(setDoc(payment, { ...data, earnings: 100 }));
+  await assertSucceeds(setDoc(payment, data));
+  await assertSucceeds(getDoc(payment));
+  await assertSucceeds(updateDoc(payment, { upiId: "other@bank", updatedAt: serverTimestamp() }));
+  for (const uid of ["seller-1", "customer-1", "another-rider", "owner"]) {
+    const db = environment.authenticatedContext(uid, { email_verified: true }).firestore();
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(setDoc(doc(db, path), data));
+    await assertFails(deleteDoc(doc(db, path)));
+  }
+  const seller = environment.authenticatedContext("seller-1").firestore();
+  const dispatchProfile = await assertSucceeds(getDoc(doc(seller, "riders", riderId)));
+  if ("upiId" in dispatchProfile.data()) throw new Error("Dispatch profile exposed the payout UPI ID.");
+  await assertSucceeds(deleteDoc(payment));
+});
+
 before(async () => {
   environment = await initializeTestEnvironment({
     projectId,

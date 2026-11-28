@@ -415,6 +415,20 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow create: if createsPendingRider(riderId);
       allow delete: if false;
+
+      match /payoutSettings/default {
+        function ownsPayoutSettings() {
+          return ownsUser(riderId) && currentUser().activeRole == 'rider' && 'rider' in currentUser().roles
+            && (!currentUser().get('riderSelfRegistered', false) || request.auth.token.email_verified == true)
+            && exists(/databases/$(database)/documents/riders/$(riderId));
+        }
+        allow get, delete: if ownsPayoutSettings();
+        allow create, update: if ownsPayoutSettings()
+          && request.resource.data.keys().hasOnly(['upiId', 'updatedAt'])
+          && request.resource.data.upiId is string
+          && request.resource.data.upiId.matches('^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$')
+          && request.resource.data.updatedAt == request.time;
+      }
     }
 
     match /deliveries/{deliveryId} {

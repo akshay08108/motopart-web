@@ -24,3 +24,10 @@
 .rx-map-card>.rx-notice{margin:0 14px 14px}.rx-map{isolation:isolate}
 
 .rx-avatar { overflow: hidden; }
+
+.rx-payout-settings { margin-bottom: 16px; }
+.rx-payout-settings form { display: grid; gap: 12px; }
+.rx-payout-settings label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.rx-payout-settings input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--rx-border); border-radius: 6px; background: #fff; color: #152023; font: inherit; font-size: 16px; }
+.rx-payout-settings form p { margin: 0; }
+.rx-payout-actions { display: flex; gap: 8px; flex-wrap: wrap; }

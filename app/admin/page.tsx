@@ -185,6 +185,7 @@ type PayoutPageCursor = { id: string; value: string };
 type PayableDelivery = { id: string; trackingId: string; orderId: string | null; amountPaise: number; deliveredAt: number | null };
 type RiderPayout = { id: string; deliveries: PayableDelivery[]; amountPaise: number; method: "upi" | "bank"; reference: string; paidAt: number };
 type PayoutList<T> = { rows: T[]; next: PayoutPageCursor | null };
+type PayoutSettings = { upiId: string | null; updatedAt: number | null };
 const indiaPaymentInput = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 16);
 
 function PayoutPagination<T>({ pages, next, change }: { pages: (T | null)[]; next: T | null; change: (pages: (T | null)[]) => void }) {
@@ -224,6 +225,27 @@ function RiderPayouts({ fetchAdmin }: { fetchAdmin: FetchAdmin }) {
     </Panel>
     {rider && <RiderPayoutLedger key={rider.id} riderId={rider.id} fetchAdmin={fetchAdmin}/>}
   </>;
+}
+
+function RiderPayoutDestination({ riderId, fetchAdmin }: { riderId: string; fetchAdmin: FetchAdmin }) {
+  const { data, error, reload } = useAdminData<PayoutSettings>(fetchAdmin, { view: "riderPayoutSettings", riderId }, 10000);
+  const [copy, setCopy] = useState<{ upiId: string; message: string }>();
+  const upiId = data?.upiId;
+  return <section className={styles.payoutDestination} aria-label="Rider payout destination">
+    <strong>Rider’s UPI ID</strong>
+    <Feedback error={error} loading={!data} reload={reload}/>
+    {!error && data && (upiId ? <>
+      <div><code>{upiId}</code> <button type="button" className={styles.secondary} onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(upiId);
+          setCopy({ upiId, message: "UPI ID copied." });
+        } catch { setCopy({ upiId, message: "Select and copy the UPI ID above." }); }
+      }}>Copy UPI ID</button></div>
+      {data.updatedAt && <small>Updated {formatTime(data.updatedAt)} IST</small>}
+      {copy?.upiId === upiId && <p role="status">{copy.message}</p>}
+      <p>Check the recipient name in your UPI app before sending the payout.</p>
+    </> : <p>This rider hasn’t saved a payout UPI ID. They can add one in Rider Profile.</p>)}
+  </section>;
 }
 
 function RiderPayoutLedger({ riderId, fetchAdmin }: { riderId: string; fetchAdmin: FetchAdmin }) {
@@ -307,6 +329,7 @@ function RiderPayoutLedger({ riderId, fetchAdmin }: { riderId: string; fetchAdmi
         After paying the selected total in your UPI or bank app, enter the transfer details.
       </div>}
       {saveError && <p role="alert" className={styles.error}>{saveError}</p>}
+      {selected.length > 0 && method === "upi" && <RiderPayoutDestination riderId={riderId} fetchAdmin={fetchAdmin}/>}
       {selected.length > 0 && <form className={styles.search} onSubmit={record}>
         <label>Method<select value={method} disabled={recording} onChange={(event) => setMethod(event.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option></select></label>
         <label>Transfer reference<input required minLength={6} maxLength={80} value={reference} disabled={recording} onChange={(event) => setReference(event.target.value)}/></label>

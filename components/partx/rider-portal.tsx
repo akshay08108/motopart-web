@@ -5,8 +5,9 @@ import Link from "next/link";
 import { appRole } from "@/lib/app-role";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
-import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { firestore } from "@/lib/firebase";
+import { deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { firebaseAuth, firestore } from "@/lib/firebase";
+import { isValidUpiId } from "@/lib/upi-payments";
 import { deliveryCall, deliveryDate, deliveryLabels, isActiveDelivery, navigationLink, phoneLink, rideTrackingId, useRiderJobs, type RiderDelivery } from "@/lib/rider";
 import { savePrivatePhoto, usePrivatePhoto } from "@/lib/account-photos";
 import { PhotoControls, UploadedPhoto } from "./photo-controls";
@@ -229,8 +230,73 @@ export function RiderEarningsPage() {
   </>;
 }
 
+function RiderPayoutSettings({ riderId }: { riderId: string }) {
+  const [saved, setSaved] = useState<string>();
+  const [draft, setDraft] = useState<string>();
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    return onSnapshot(doc(firestore, "riders", riderId, "payoutSettings", "default"), { includeMetadataChanges: true }, (snapshot) => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+      const upiId = snapshot.data()?.upiId;
+      setSaved(typeof upiId === "string" ? upiId : "");
+      setLoadError("");
+    }, () => setLoadError("Your payout UPI ID could not load. Try again."));
+  }, [riderId, attempt]);
+
+  const upiId = (draft ?? saved ?? "").trim();
+  async function save(remove: boolean) {
+    if (busy || saved === undefined || loadError) return;
+    setActionError("");
+    setNotice("");
+    if (!remove && !isValidUpiId(upiId)) {
+      setActionError("Enter a valid UPI ID, such as name@bank.");
+      return;
+    }
+    if (firebaseAuth.currentUser?.uid !== riderId || !navigator.onLine) {
+      setActionError("Reconnect and sign in before updating your payout UPI ID.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const reference = doc(firestore, "riders", riderId, "payoutSettings", "default");
+      if (remove) await deleteDoc(reference);
+      else await setDoc(reference, { upiId, updatedAt: serverTimestamp() });
+      setSaved(remove ? "" : upiId);
+      setDraft(undefined);
+      setNotice(remove ? "Payout UPI ID removed." : "Payout UPI ID saved.");
+    } catch {
+      setActionError("Your payout UPI ID could not be updated. Check your connection and try again.");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="rx-card rx-profile rx-payout-settings" aria-labelledby="rider-payout-title">
+    <h2 id="rider-payout-title">Payout UPI ID</h2>
+    <p>Use a UPI ID linked to the bank account where you want to receive your PartX earnings. Only you and PartX operations can see it.</p>
+    {loadError ? <><p className="rx-error" role="alert">{loadError}</p><button className="rx-secondary" type="button" onClick={() => { setLoadError(""); setSaved(undefined); setAttempt(attempt + 1); }}>Try again</button></>
+      : saved === undefined ? <p role="status">Loading payout settings…</p>
+        : <form onSubmit={(event) => { event.preventDefault(); void save(false); }}>
+          <label>UPI ID<input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={321} placeholder="name@bank"
+            required value={draft ?? saved} disabled={busy} onChange={(event) => { setDraft(event.target.value); setNotice(""); setActionError(""); }}/></label>
+          {notice && <p className="rx-notice" role="status">{notice}</p>}
+          {actionError && <p className="rx-error" role="alert">{actionError}</p>}
+          <div className="rx-payout-actions">
+            <button className="rx-primary" disabled={busy || !upiId || upiId === saved}>{busy ? "Updating…" : "Save UPI ID"}</button>
+            {saved && <button className="rx-secondary" type="button" disabled={busy} onClick={() => void save(true)}>Remove UPI ID</button>}
+          </div>
+        </form>}
+  </section>;
+}
+
 export function RiderProfilePage() {
-  const { user, signOut } = usePartX(); const { profile } = useRider();
+  const { user, signOut, emailVerified } = usePartX(); const { profile } = useRider();
   const profilePhoto = usePrivatePhoto(user?.id);
-  return <><div className="rx-page-title"><span>PARTX RIDER</span><h1>Your profile</h1><p>Your rider details are managed by PartX operations.</p></div><section className="rx-card rx-profile"><div className="rx-avatar"><UploadedPhoto url={profilePhoto} fallback={user?.name.slice(0, 1)}/></div><h2>{profile?.name || user?.name}</h2>{user && <PhotoControls key={user.id} label="profile photo" hasPhoto={Boolean(profilePhoto)} save={(image) => savePrivatePhoto(user.id, image)}/>}<dl><div><dt>Email</dt><dd>{user?.email}</dd></div><div><dt>Phone</dt><dd>{profile?.phone || user?.mobile || "Not provided"}</dd></div><div><dt>Rider ID</dt><dd>{user?.id}</dd></div><div><dt>Account</dt><dd>{profile?.active ? "Active" : profile?.activationPending ? "Pending activation" : "Access paused"}</dd></div></dl><p>For changes to your contact details or delivery support, contact PartX operations through your assigned seller.</p><button type="button" className="rx-secondary" onClick={() => void signOut()}>Sign out</button></section></>;
+  return <><div className="rx-page-title"><span>PARTX RIDER</span><h1>Your profile</h1><p>Manage your profile photo and payout details.</p></div>
+    {user && profile && (user.riderSelfRegistered && !emailVerified
+      ? <section className="rx-card rx-profile rx-payout-settings"><h2>Payout UPI ID</h2><p>Verify your rider email before adding a payout UPI ID.</p></section>
+      : <RiderPayoutSettings key={user.id} riderId={user.id}/>)}
+    <section className="rx-card rx-profile"><div className="rx-avatar"><UploadedPhoto url={profilePhoto} fallback={user?.name.slice(0, 1)}/></div><h2>{profile?.name || user?.name}</h2>{user && <PhotoControls key={user.id} label="profile photo" hasPhoto={Boolean(profilePhoto)} save={(image) => savePrivatePhoto(user.id, image)}/>}<dl><div><dt>Email</dt><dd>{user?.email}</dd></div><div><dt>Phone</dt><dd>{profile?.phone || user?.mobile || "Not provided"}</dd></div><div><dt>Rider ID</dt><dd>{user?.id}</dd></div><div><dt>Account</dt><dd>{profile?.active ? "Active" : profile?.activationPending ? "Pending activation" : "Access paused"}</dd></div></dl><p>For changes to your contact details or delivery support, contact PartX operations through your assigned seller.</p><button type="button" className="rx-secondary" onClick={() => void signOut()}>Sign out</button></section></>;
 }

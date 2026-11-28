@@ -766,6 +766,22 @@ const payoutInput = () => ({
 });
 const payoutAdmin = (input, uid = owner, claims = verified) => call("partxAdmin", uid, input, claims, { ...env, PARTX_ADMIN_UID: owner });
 
+test("only the verified owner can look up a rider’s current payout destination", async () => {
+  const ref = db.doc("riders/rider/payoutSettings/default");
+  const input = { view: "riderPayoutSettings", riderId: "rider" };
+  const updatedAt = Timestamp.now();
+  await ref.set({ upiId: "rider.name@bank", updatedAt });
+  assert.equal((await payoutAdmin(input, null)).status, 401);
+  assert.equal((await payoutAdmin(input, owner, {})).status, 403);
+  for (const uid of ["seller", "rider", "customer"]) assert.equal((await payoutAdmin(input, uid)).status, 403);
+  assert.deepEqual((await payoutAdmin(input)).body.data, { upiId: "rider.name@bank", updatedAt: updatedAt.toMillis() });
+  assert.equal((await payoutAdmin({ ...input, riderId: "rider/settings" })).status, 400);
+  await ref.update({ upiId: "another@bank" });
+  assert.equal((await payoutAdmin(input)).body.data.upiId, "another@bank");
+  await ref.delete();
+  assert.deepEqual((await payoutAdmin(input)).body.data, { upiId: null, updatedAt: null });
+});
+
 test("verified owner records a payout for multiple deliveries, with an identical retry and history", async () => {
   const payload = payoutInput();
   const pending = { view: "riderEarnings", riderId: "rider" };
