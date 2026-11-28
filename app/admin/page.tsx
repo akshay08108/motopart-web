@@ -11,7 +11,7 @@ import styles from "./admin.module.css";
 
 type Kind = "people" | "stores" | "riders" | "orders" | "deliveries" | "tickets" | "afterSales";
 type Queue = "stalled" | "activations" | "tickets" | "verification";
-type Page = "overview" | "activity" | "attention" | Exclude<Kind, "tickets" | "afterSales">;
+type Page = "overview" | "activity" | "attention" | "riderPayouts" | Exclude<Kind, "tickets" | "afterSales">;
 type DataRow = { id: string; [key: string]: unknown };
 type Cursor = { id: string; value: string; cutoff: number };
 type Overview = Record<"customers" | "sellers" | "stores" | "riders" | "todayOrders" | "activeDeliveries" | "asOf", number> & { attention: Record<Queue, number> };
@@ -33,6 +33,7 @@ const tabs: { id: Page; label: string; icon: string }[] = [
   { id: "people", label: "People", icon: "user" },
   { id: "stores", label: "Stores", icon: "store" },
   { id: "riders", label: "Riders", icon: "pin" },
+  { id: "riderPayouts", label: "Rider payouts", icon: "wallet" },
   { id: "orders", label: "Orders", icon: "orders" },
   { id: "deliveries", label: "Deliveries", icon: "truck" },
   { id: "attention", label: "Needs attention", icon: "ticket" },
@@ -129,10 +130,11 @@ function Dashboard({ user }: { user: User }) {
       {resolutionNotice && <p role="status" className={styles.success}>{resolutionNotice}</p>}
       {page === "overview" && <OverviewPanel fetchAdmin={fetchAdmin} navigate={navigate}/>}
       {page === "activity" && <ActivityPanel fetchAdmin={fetchAdmin} open={(id) => setSelected({ kind: "people", id })}/>}
+      {page === "riderPayouts" && <RiderPayouts fetchAdmin={fetchAdmin}/>}
       {page === "attention" && <div className={styles.filters} aria-label="Attention queues">
         {queues.map((item) => <button type="button" key={item.id} aria-pressed={queue === item.id} onClick={() => { setSelected(undefined); setResolutionNotice(""); setQueue(item.id); }}>{item.label}</button>)}
       </div>}
-      {page !== "activity" && page !== "overview" && <Records key={`${page}:${role}:${active}:${today}:${page === "attention" ? queue : ""}:${page === "attention" ? queueVersion : 0}`} page={page} queue={queue} initialRole={role} initialActive={active} initialToday={today} fetchAdmin={fetchAdmin} open={(kind, id) => setSelected({ kind, id })}/>}
+      {page !== "activity" && page !== "overview" && page !== "riderPayouts" && <Records key={`${page}:${role}:${active}:${today}:${page === "attention" ? queue : ""}:${page === "attention" ? queueVersion : 0}`} page={page} queue={queue} initialRole={role} initialActive={active} initialToday={today} fetchAdmin={fetchAdmin} open={(kind, id) => setSelected({ kind, id })}/>}
       {selected && <RecordDetail key={`${selected.kind}:${selected.id}`} {...selected} fetchAdmin={fetchAdmin} close={() => setSelected(undefined)} open={(kind, id) => setSelected({ kind, id })} onResolved={(message) => {
         setSelected(undefined);
         setResolutionNotice(message);
@@ -177,6 +179,143 @@ function Feedback({ error, loading, reload }: { error: string; loading?: boolean
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className={styles.panel}><header><h2>{title}</h2>{action}</header>{children}</section>;
+}
+
+type PayoutPageCursor = { id: string; value: string };
+type PayableDelivery = { id: string; trackingId: string; orderId: string | null; amountPaise: number; deliveredAt: number | null };
+type RiderPayout = { id: string; deliveries: PayableDelivery[]; amountPaise: number; method: "upi" | "bank"; reference: string; paidAt: number };
+type PayoutList<T> = { rows: T[]; next: PayoutPageCursor | null };
+const indiaPaymentInput = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 16);
+
+function PayoutPagination<T>({ pages, next, change }: { pages: (T | null)[]; next: T | null; change: (pages: (T | null)[]) => void }) {
+  if (pages.length === 1 && !next) return null;
+  return <div className={styles.footer}>
+    <button type="button" className={styles.secondary} disabled={pages.length <= 1} onClick={() => change(pages.slice(0, -1))}>Previous</button>
+    <span>Page {pages.length}</span>
+    <button type="button" className={styles.secondary} disabled={!next} onClick={() => next && change([...pages, next])}>Next</button>
+  </div>;
+}
+
+function RiderPayouts({ fetchAdmin }: { fetchAdmin: FetchAdmin }) {
+  const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [searchBy, setSearchBy] = useState("name");
+  const [mode, setMode] = useState("name");
+  const [pages, setPages] = useState<(Cursor | null)[]>([null]);
+  const [rider, setRider] = useState<DataRow>();
+  const { data, error, reload } = useAdminData<Listing>(fetchAdmin, { view: "list", kind: "riders", search, searchBy: mode, cursor: pages.at(-1) });
+  return <>
+    <Panel title={rider ? `Rider · ${rider.name ?? rider.id}` : "Find a rider"} action={rider &&
+      <button type="button" className={styles.secondary} onClick={() => setRider(undefined)}>Change rider</button>}>
+      {rider && <p className={styles.panelNote}>Rider ID {rider.id}</p>}
+      {!rider && <>
+        <form className={styles.search} onSubmit={(event) => { event.preventDefault(); setPages([null]); setSearch(input.trim()); setMode(searchBy); reload(); }}>
+          <label>Search by<select value={searchBy} onChange={(event) => setSearchBy(event.target.value)}><option value="name">Name starts with</option><option value="id">Rider ID</option></select></label>
+          <label>Search riders<input type="search" maxLength={200} value={input} onChange={(event) => setInput(event.target.value)}/></label>
+          <button className={styles.primary}>Search</button>
+          {search && <button type="button" className={styles.secondary} onClick={() => { setInput(""); setSearch(""); setPages([null]); }}>Clear</button>}
+        </form>
+        <Feedback error={error} loading={!data} reload={reload}/>
+        {data && (data.rows.length ? <div className={styles.queue}>{data.rows.map((row) => <button type="button" key={row.id} onClick={() => setRider(row)}>
+          <span><strong>{valueText("name", row.name ?? row.id)}</strong><br/><small>{row.id}</small></span><span>{valueText("status", row.status)}</span><Icon name="chevron"/>
+        </button>)}</div> : <p className={styles.empty}>No matching riders.</p>)}
+        {data && <PayoutPagination pages={pages} next={data.next} change={setPages}/>}
+      </>}
+    </Panel>
+    {rider && <RiderPayoutLedger key={rider.id} riderId={rider.id} fetchAdmin={fetchAdmin}/>}
+  </>;
+}
+
+function RiderPayoutLedger({ riderId, fetchAdmin }: { riderId: string; fetchAdmin: FetchAdmin }) {
+  const [history, setHistory] = useState(false);
+  const [pages, setPages] = useState<(PayoutPageCursor | null)[]>([null]);
+  const [selected, setSelected] = useState<PayableDelivery[]>([]);
+  const [reference, setReference] = useState("");
+  const [method, setMethod] = useState("upi");
+  const [paymentTime, setPaymentTime] = useState(indiaPaymentInput);
+  const [recording, setRecording] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const { data, error, reload } = useAdminData<PayoutList<PayableDelivery | RiderPayout>>(fetchAdmin, {
+    view: history ? "riderPayoutHistory" : "riderEarnings", riderId, cursor: pages.at(-1),
+  });
+  const total = selected.reduce((amount, delivery) => amount + delivery.amountPaise, 0);
+
+  async function record(event: FormEvent) {
+    event.preventDefault();
+    if (recording || !selected.length) return;
+    setRecording(true);
+    setSaveError("");
+    setNotice("");
+    try {
+      const receipt = await fetchAdmin<RiderPayout>({ action: "recordRiderPayout", riderId, deliveryIds: selected.map(({ id }) => id),
+        expectedAmountPaise: total, reference, method, paidAt: Date.parse(`${paymentTime}:00+05:30`) });
+      setNotice(`Recorded ${formatMoney(receipt.amountPaise / 100)} · Reference ${receipt.reference}`);
+      setSelected([]);
+      setReference("");
+      setPaymentTime(indiaPaymentInput());
+      setHistory(true);
+      setPages([null]);
+    } catch (reason) {
+      setSaveError(reason instanceof PartXAdminError && reason.status < 500 ? reason.message : "PartX could not confirm the record. Check payout history or retry with the same transfer reference.");
+      if (reason instanceof PartXAdminError && reason.status === 409) {
+        if (reason.code === "failed-precondition") setSelected([]);
+        setPages([null]);
+        reload();
+      }
+    } finally { setRecording(false); }
+  }
+
+  return <>
+    <div className={styles.filters} role="group" aria-label="Rider payout view">
+      <button type="button" aria-pressed={!history} disabled={recording} onClick={() => { setHistory(false); setPages([null]); }}>Awaiting payment</button>
+      <button type="button" aria-pressed={history} disabled={recording} onClick={() => { setHistory(true); setPages([null]); }}>Payout history</button>
+    </div>
+    {notice && <p className={styles.success} role="status">{notice}</p>}
+    <Panel title={history ? "Payout history" : "Earnings awaiting payment"} action={<button type="button" className={styles.secondary} disabled={recording} onClick={reload}>Refresh</button>}>
+      <Feedback error={error} loading={!data} reload={reload}/>
+      {data && !data.rows.length && <p className={styles.empty}>{history ? "No recorded payouts for this rider." : "No payable deliveries on this page."}</p>}
+      {data?.rows.length ? <div className={styles.tableScroll}><table className={styles.table}>
+        {history ? <>
+          <thead><tr><th scope="col">Paid (IST)</th><th scope="col">Transfer</th><th scope="col">Total</th><th scope="col">Covered deliveries</th></tr></thead>
+          <tbody>{(data.rows as RiderPayout[]).map((payout) => <tr key={payout.id}>
+            <td>{formatTime(payout.paidAt)}</td><td>{payout.method === "upi" ? "UPI" : "Bank transfer"}<br/>{payout.reference}</td><td>{formatMoney(payout.amountPaise / 100)}</td>
+            <td><details><summary>{payout.deliveries.length} {payout.deliveries.length === 1 ? "delivery" : "deliveries"}</summary><ul>
+              {payout.deliveries.map((delivery) => <li key={delivery.id}>{delivery.trackingId} · {formatMoney(delivery.amountPaise / 100)}</li>)}
+            </ul></details></td>
+          </tr>)}</tbody>
+        </> : <>
+          <thead><tr><th scope="col">Select</th><th scope="col">Tracking ID</th><th scope="col">Order ID</th><th scope="col">Delivered (IST)</th><th scope="col">Earnings</th></tr></thead>
+          <tbody>{(data.rows as PayableDelivery[]).map((delivery) => {
+            const checked = selected.some(({ id }) => id === delivery.id);
+            return <tr key={delivery.id}><td><input type="checkbox" checked={checked} disabled={recording || (!checked && selected.length >= 25)}
+              aria-label={`Select delivery ${delivery.trackingId}`} onChange={() => {
+                setSelected((current) => checked ? current.filter(({ id }) => id !== delivery.id) : [...current, delivery]);
+              }}/></td><td>{delivery.trackingId}</td><td>{delivery.orderId ?? "—"}</td>
+              <td>{delivery.deliveredAt ? formatTime(delivery.deliveredAt) : "—"}</td><td>{formatMoney(delivery.amountPaise / 100)}</td></tr>;
+          })}</tbody>
+        </>}
+      </table></div> : null}
+      {data && <PayoutPagination pages={pages} next={data.next} change={setPages}/>}
+    </Panel>
+    {!history && (selected.length > 0 || saveError) && <Panel title="Record payout">
+      {selected.length > 0 && <div className={styles.panelNote}>
+        <strong>{selected.length} of 25 selected · {formatMoney(total / 100)}</strong>
+        <details><summary>Review selected deliveries</summary><ul>
+          {selected.map((delivery) => <li key={delivery.id}>{delivery.trackingId} · {formatMoney(delivery.amountPaise / 100)}</li>)}
+        </ul></details>
+        After paying the selected total in your UPI or bank app, enter the transfer details.
+      </div>}
+      {saveError && <p role="alert" className={styles.error}>{saveError}</p>}
+      {selected.length > 0 && <form className={styles.search} onSubmit={record}>
+        <label>Method<select value={method} disabled={recording} onChange={(event) => setMethod(event.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option></select></label>
+        <label>Transfer reference<input required minLength={6} maxLength={80} value={reference} disabled={recording} onChange={(event) => setReference(event.target.value)}/></label>
+        <label>Payment date and time (IST)<input type="datetime-local" required max={indiaPaymentInput()} value={paymentTime} disabled={recording} onChange={(event) => setPaymentTime(event.target.value)}/></label>
+        <button className={styles.primary} disabled={recording}>{recording ? "Recording…" : `Record ${formatMoney(total / 100)} payout`}</button>
+        <button type="button" className={styles.secondary} disabled={recording} onClick={() => setSelected([])}>Clear selection</button>
+      </form>}
+    </Panel>}
+  </>;
 }
 
 function OverviewPanel({ fetchAdmin, navigate }: { fetchAdmin: FetchAdmin; navigate: (page: Page, options?: { queue?: Queue; role?: string; active?: boolean; today?: boolean }) => void }) {
@@ -262,7 +401,7 @@ function ActivityFeed({ activity, fetchAdmin, open }: ActivityProps & { activity
 }
 
 function Records({ page, queue, initialRole, initialActive, initialToday, fetchAdmin, open }: {
-  page: Exclude<Page, "overview" | "activity">; queue: Queue; initialRole: string; initialActive: boolean; initialToday: boolean; fetchAdmin: FetchAdmin; open: (kind: Kind, id: string) => void;
+  page: Exclude<Page, "overview" | "activity" | "riderPayouts">; queue: Queue; initialRole: string; initialActive: boolean; initialToday: boolean; fetchAdmin: FetchAdmin; open: (kind: Kind, id: string) => void;
 }) {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");

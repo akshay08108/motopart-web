@@ -10,6 +10,18 @@ import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, ser
 const projectId = "demo-partx-rules";
 let environment;
 
+test("rider payout receipts are private to the Worker, even for the rider and owner", async () => {
+  await environment.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), "riderPayouts", "receipt"), { riderId: "rider-1", reference: "TRANSFER1234" }));
+  for (const uid of ["rider-1", "seller-1", "customer-1", "owner"]) {
+    const db = environment.authenticatedContext(uid).firestore();
+    const receipt = doc(db, "riderPayouts", "receipt");
+    await assertFails(getDoc(receipt));
+    await assertFails(getDocs(collection(db, "riderPayouts")));
+    await assertFails(updateDoc(receipt, { amountPaise: 100 }));
+    await assertFails(setDoc(doc(db, "riderPayouts", "forged"), { riderId: uid }));
+  }
+});
+
 before(async () => {
   environment = await initializeTestEnvironment({
     projectId,

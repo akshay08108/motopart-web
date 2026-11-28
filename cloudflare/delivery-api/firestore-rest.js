@@ -99,6 +99,7 @@ export function createFirestoreRest({ projectId, accessToken, fetcher = fetch, b
       try {
         const tx = {
           get: (ref) => { if (writing) throw new Error("Transaction reads must precede writes"); return get(ref.path, transaction); },
+          getMany: (paths) => { if (writing) throw new Error("Transaction reads must precede writes"); return getMany(paths, undefined, transaction); },
           create: (ref, data) => { writing = true; writes.push(write("create", ref, data)); },
           set: (ref, data) => { writing = true; writes.push(write("set", ref, data)); },
           update: (ref, data) => { writing = true; writes.push(write("update", ref, data)); },
@@ -115,11 +116,12 @@ export function createFirestoreRest({ projectId, accessToken, fetcher = fetch, b
     }
     throw new FirestoreRestError("ABORTED", 409);
   }
-  async function getMany(paths, fieldPaths) {
+  async function getMany(paths, fieldPaths, transaction) {
     if (!paths.length) return new Map();
     const rows = await request(`${root}:batchGet`, {
       documents: paths.map((path) => document(path).name),
-      mask: { fieldPaths },
+      ...(fieldPaths ? { mask: { fieldPaths } } : {}),
+      ...(transaction ? { transaction } : {}),
     });
     return new Map(rows.filter(({ found }) => found).map(({ found }) => [
       found.name.slice(root.length + 1), decodeFields(found.fields ?? {}),

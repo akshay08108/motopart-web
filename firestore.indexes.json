@@ -7,6 +7,26 @@
         { "fieldPath": "state", "order": "ASCENDING" },
         { "fieldPath": "updatedAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "deliveries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "riderId", "order": "ASCENDING" },
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "earnings.payer", "order": "ASCENDING" },
+        { "fieldPath": "earnings.currency", "order": "ASCENDING" },
+        { "fieldPath": "earnings.status", "order": "ASCENDING" },
+        { "fieldPath": "earnings.amountPaise", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "riderPayouts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "riderId", "order": "ASCENDING" },
+        { "fieldPath": "recordedAt", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

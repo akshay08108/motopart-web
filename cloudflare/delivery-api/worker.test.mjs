@@ -73,7 +73,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await Promise.all(pending.splice(0));
-  for (const name of ["users", "riders", "stores", "orders", "products", "razorpayOrders", "deliveries", "deliverySecrets", "notificationDevices", "tickets", "adminPaymentReviews"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["users", "riders", "stores", "orders", "products", "razorpayOrders", "deliveries", "deliverySecrets", "notificationDevices", "tickets", "adminPaymentReviews", "riderPayouts"]) await db.recursiveDelete(db.collection(name));
   gatewayOrder = gatewayPayment = gatewayTransfer = null; gatewayCreates = 0;
   databaseRequests = 0; notifications = []; abortNextCommit = false; routeBroken = false; worker = createWorker({ fetcher: testFetch });
   const order = { customerId: "customer", sellerId: "seller", storeId: "store", customer: { name: "Customer", phone: "+919999999999" }, status: "Packed", stage: "Preparing", orderStatus: "PLACED", paymentStatus: "PAYMENT_DUE", paymentMethod: "cod", fulfilment: "delivery", totalAmount: 199, total: 199, deliveryLocation: point, items: [{ productName: "Filter", partNumber: "F1", quantity: 2 }, { productName: "Oil", partNumber: "O1", quantity: 1 }] };
@@ -754,4 +754,92 @@ test("payment review pagination skips closed entries across Firestore batches", 
   const second = (await check({ ...request, cursor: first.next })).body.data;
   assert.deepEqual(second.rows.map(({ id }) => id), ["review-125", "review-126"]);
   assert.equal(second.next, null);
+});
+
+const completedEarning = {
+  state: "DELIVERED", riderId: "rider", orderId: "order",
+  earnings: { amountPaise: 5000, status: "EARNED", payer: "partx", currency: "INR" },
+};
+const payoutInput = () => ({
+  action: "recordRiderPayout", riderId: "rider", deliveryIds: ["payout-a", "payout-b"],
+  expectedAmountPaise: 11000, method: "upi", reference: "LOCAL123456", paidAt: Date.now() - 60_000,
+});
+const payoutAdmin = (input, uid = owner, claims = verified) => call("partxAdmin", uid, input, claims, { ...env, PARTX_ADMIN_UID: owner });
+
+test("verified owner records a payout for multiple deliveries, with an identical retry and history", async () => {
+  const payload = payoutInput();
+  const pending = { view: "riderEarnings", riderId: "rider" };
+  const history = { view: "riderPayoutHistory", riderId: "rider" };
+  const jobs = {
+    "payout-a": { ...completedEarning, trackingId: "TRACK-A", codCollected: true, codAmount: 825 },
+    "payout-b": { ...completedEarning, trackingId: "TRACK-B", earnings: { ...completedEarning.earnings, amountPaise: 6000 } },
+    "different-rider": { ...completedEarning, riderId: "other-rider" },
+    "test": { ...completedEarning, razorpayTest: true },
+    "legacy": { ...completedEarning, earnings: null },
+    "store-paid": { ...completedEarning, earnings: { ...completedEarning.earnings, payer: "store" } },
+    "zero": { ...completedEarning, earnings: { ...completedEarning.earnings, amountPaise: 0 } },
+    "paid": { ...completedEarning, earnings: { ...completedEarning.earnings, status: "PAID", paidAt: Timestamp.fromMillis(1000) } },
+    "in-transit": { ...completedEarning, state: "PICKED_UP" },
+  };
+  await Promise.all(Object.entries(jobs).map(([id, delivery]) => db.doc(`deliveries/${id}`).set(delivery)));
+  for (const input of [pending, history, payload]) {
+    assert.equal((await payoutAdmin(input, null)).status, 401);
+    for (const role of ["seller", "customer", "rider"]) assert.equal((await payoutAdmin(input, role)).status, 403);
+    assert.equal((await payoutAdmin(input, owner, {})).status, 403);
+  }
+  assert.deepEqual((await payoutAdmin(pending)).body.data.rows.map(({ id }) => id), payload.deliveryIds);
+  assert.deepEqual((await payoutAdmin(history)).body.data.rows, []);
+  for (const id of Object.keys(jobs).filter((id) => !payload.deliveryIds.includes(id))) {
+    assert.equal((await payoutAdmin({ ...payload, deliveryIds: ["payout-a", id] })).status, 409, id);
+  }
+  assert.equal((await payoutAdmin({ ...payload, expectedAmountPaise: 11001 })).status, 409);
+  assert.equal((await db.doc("deliveries/payout-a").get()).data().earnings.status, "EARNED");
+  assert.equal((await db.doc("deliveries/payout-b").get()).data().earnings.status, "EARNED");
+  assert.equal((await db.collection("riderPayouts").get()).size, 0);
+
+  const recorded = await payoutAdmin(payload);
+  assert.equal(recorded.status, 200, JSON.stringify(recorded.body));
+  const receipt = recorded.body.data;
+  assert.equal(receipt.amountPaise, 11000);
+  assert.deepEqual(receipt.deliveries.map(({ trackingId }) => trackingId), ["TRACK-A", "TRACK-B"]);
+  assert.deepEqual((await payoutAdmin({ ...payload, deliveryIds: ["payout-b", "payout-a"], reference: " local 123456 " })).body.data, receipt);
+  assert.equal((await payoutAdmin({ ...payload, paidAt: payload.paidAt - 1000 })).body.error.code, "already-exists");
+  assert.equal((await payoutAdmin({ ...payload, reference: "NEWREF123" })).body.error.code, "failed-precondition");
+  assert.deepEqual((await payoutAdmin(pending)).body.data.rows, []);
+  assert.deepEqual((await payoutAdmin(history)).body.data.rows, [receipt]);
+  const first = (await db.doc("deliveries/payout-a").get()).data();
+  assert.equal(first.earnings.status, "PAID");
+  assert.equal(first.earnings.paidAt.toMillis(), payload.paidAt);
+  assert.equal(first.codAmount, 825);
+  assert.equal(first.codCollected, true);
+  assert.equal(first.earnings.reference, undefined);
+  assert.equal((await db.doc("deliveries/paid").get()).data().earnings.paidAt.toMillis(), 1000);
+  assert.equal((await db.doc(`riderPayouts/${receipt.id}`).get()).data().recordedBy, owner);
+});
+
+test("payouts paginate without duplicate rows and simultaneous records cannot pay the same delivery twice", async () => {
+  const batch = db.batch();
+  for (let i = 0; i < 27; i++) {
+    const id = `eligible-${String(i).padStart(2, "0")}`;
+    batch.set(db.doc(`deliveries/${id}`), completedEarning);
+    batch.set(db.doc(`riderPayouts/history-${id}`), {
+      riderId: "rider", deliveries: [], method: "bank", reference: id, amountPaise: 1000,
+      paidAt: Timestamp.fromMillis(1000), recordedAt: new Timestamp(1, i * 1000),
+    });
+  }
+  await batch.commit();
+  for (const view of ["riderEarnings", "riderPayoutHistory"]) {
+    const input = { view, riderId: "rider" };
+    const first = (await payoutAdmin(input)).body.data;
+    const second = (await payoutAdmin({ ...input, cursor: first.next })).body.data;
+    assert.equal(first.rows.length, 25);
+    assert.equal(second.rows.length, 2);
+    assert.equal(second.next, null);
+    assert.equal(new Set([...first.rows, ...second.rows].map(({ id }) => id)).size, 27);
+  }
+  const payload = { ...payoutInput(), deliveryIds: ["eligible-01"], expectedAmountPaise: 5000 };
+  const both = await Promise.all([payoutAdmin(payload), payoutAdmin({ ...payload, reference: "NEWREF123" })]);
+  assert.deepEqual(both.map(({ status }) => status).sort(), [200, 409]);
+  assert.equal((await db.doc("deliveries/eligible-01").get()).data().earnings.status, "PAID");
+  assert.equal((await db.collection("riderPayouts").get()).size, 28);
 });

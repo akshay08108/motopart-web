@@ -1,10 +1,11 @@
 import { ACTIVE_DELIVERY_STATES, DeliveryError, RIDER_HEARTBEAT_MAX_AGE_MS } from "../../functions/rider-core.js";
-import { SERVER_TIMESTAMP } from "./firestore-rest.js";
+import { RestTimestamp, SERVER_TIMESTAMP } from "./firestore-rest.js";
 
 const pageSize = 25;
 const stalledAfter = 45 * 60_000;
 const roles = ["customer", "seller", "rider"];
 const reviewCollection = "adminPaymentReviews";
+const payoutCollection = "riderPayouts";
 const submissionFields = ["paymentSubmittedAt", "upiTransactionReference", "paymentReference"];
 const openTicketStatuses = ["Open", "open", "In Progress", "In progress", "in-progress"];
 const fields = {
@@ -19,6 +20,7 @@ const fields = {
 const collectionNames = { people: "users" };
 const field = (fieldPath) => ({ fieldPath });
 const string = (stringValue) => ({ stringValue });
+const integer = (value) => ({ integerValue: String(value) });
 const time = (value) => ({ timestampValue: new Date(value).toISOString() });
 const filter = (fieldPath, op, value) => ({ fieldFilter: { field: field(fieldPath), op, value } });
 const all = (...filters) => ({ compositeFilter: { op: "AND", filters } });
@@ -169,6 +171,8 @@ export async function handleAdminEndpoint({ name, authorization, auth, env, data
       if (!safeId(input.id) || typeof input.submissionKey !== "string" || !/^[a-f0-9]{64}$/.test(input.submissionKey)) return invalid();
       return closePaymentReview(database(), input.id, input.submissionKey);
     }
+    if (input.action === "recordRiderPayout") return recordRiderPayout(database(), input, identity.uid);
+    if (["riderEarnings", "riderPayoutHistory"].includes(input.view)) return listRiderPayouts(database(), env.FIREBASE_PROJECT_ID, input);
     return readAdmin(input, env, database);
   }
   if (!safeId(identity.uid) || identity.uid === env.PARTX_ADMIN_UID) throw new DeliveryError("permission-denied", "A PartX profile is required.");
@@ -179,6 +183,93 @@ export async function handleAdminEndpoint({ name, authorization, auth, env, data
   if (!roles.includes(role) || !Array.isArray(profile.roles) || !profile.roles.includes(role)) throw new DeliveryError("permission-denied", "A PartX profile is required.");
   if (!signIn && role === "rider") return { ok: true };
   return readActivity(env, signIn ? "/sign-in" : "/presence", { uid: identity.uid, signedInAt: identity.signedInAt, name: text(profile.name, 120) || "PartX account", role });
+}
+
+function payableRiderEarning(delivery, riderId) {
+  const earning = delivery?.earnings;
+  return delivery?.riderId === riderId && delivery.state === "DELIVERED" && delivery.razorpayTest !== true
+    && earning?.status === "EARNED" && earning.currency === "INR" && earning.payer === "partx"
+    && Number.isSafeInteger(earning.amountPaise) && earning.amountPaise > 0;
+}
+
+function payoutDelivery(id, data) {
+  return { id, trackingId: text(data.trackingId) || `PX-RIDE-${id}`, orderId: text(data.orderId), amountPaise: data.earnings.amountPaise, deliveredAt: timestamp(data.deliveredAt) };
+}
+
+function payoutReceipt(id, data) {
+  const { riderId, deliveries, amountPaise, method, reference } = data;
+  return { id, riderId, deliveries, amountPaise, method, reference, paidAt: timestamp(data.paidAt), recordedAt: timestamp(data.recordedAt) };
+}
+
+async function listRiderPayouts(db, projectId, { view, riderId, cursor }) {
+  const history = view === "riderPayoutHistory";
+  if (!safeId(riderId) || (cursor != null && (!safeId(cursor.id) || typeof cursor.value !== "string"))) return invalid();
+  const value = cursor && (history ? Date.parse(cursor.value) : Number(cursor.value));
+  if (cursor && (!Number.isSafeInteger(value) || value <= 0)) return invalid();
+  const collection = history ? payoutCollection : "deliveries";
+  const sortedField = history ? "recordedAt" : "earnings.amountPaise";
+  const direction = history ? "DESCENDING" : "ASCENDING";
+  const rider = filter("riderId", "EQUAL", string(riderId));
+  const where = history ? rider : all(rider, filter("state", "EQUAL", string("DELIVERED")),
+    filter("earnings.payer", "EQUAL", string("partx")), filter("earnings.currency", "EQUAL", string("INR")),
+    filter("earnings.status", "EQUAL", string("EARNED")), filter(sortedField, "GREATER_THAN", integer(0)));
+  const rows = await db.queryDocuments({
+    ...query(collection, where), limit: pageSize + 1,
+    ...(history ? {} : { select: { fields: ["riderId", "state", "razorpayTest", "trackingId", "orderId", "deliveredAt", "earnings"].map(field) } }),
+    orderBy: [order(sortedField, direction), order("__name__", direction)],
+    ...(cursor ? { startAt: { values: [history ? { timestampValue: cursor.value } : integer(value),
+      { referenceValue: `projects/${projectId}/databases/(default)/documents/${collection}/${cursor.id}` }], before: false } } : {}),
+  });
+  const page = rows.slice(0, pageSize);
+  const last = page.at(-1);
+  return {
+    rows: history ? page.map(({ id, data }) => payoutReceipt(id, data))
+      : page.filter(({ data }) => payableRiderEarning(data, riderId)).map(({ id, data }) => payoutDelivery(id, data)),
+    next: last && rows.length > pageSize ? {
+      id: last.id, value: history ? last.rawFields.recordedAt.timestampValue : String(last.data.earnings.amountPaise),
+    } : null,
+  };
+}
+
+async function recordRiderPayout(db, input, recordedBy) {
+  const { riderId, deliveryIds, expectedAmountPaise, method, paidAt } = input;
+  const reference = typeof input.reference === "string" ? input.reference.trim().toUpperCase().replace(/\s+/g, "") : "";
+  if (!safeId(riderId) || !Array.isArray(deliveryIds) || !deliveryIds.length || deliveryIds.length > pageSize
+    || !deliveryIds.every(safeId) || new Set(deliveryIds).size !== deliveryIds.length
+    || !Number.isSafeInteger(expectedAmountPaise) || expectedAmountPaise <= 0 || !["upi", "bank"].includes(method)
+    || !Number.isSafeInteger(paidAt) || paidAt <= 0 || paidAt > Date.now()
+    || !/^[A-Z0-9-]{6,80}$/.test(reference)) {
+    throw new DeliveryError("invalid-argument", "Select valid deliveries and enter the transfer reference and a payment time that has already passed.");
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(reference));
+  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const payout = db.doc(`${payoutCollection}/${id}`);
+  const ids = [...deliveryIds].sort();
+  await db.runTransaction(async (tx) => {
+    const paths = ids.map((deliveryId) => `deliveries/${deliveryId}`);
+    const saved = await tx.getMany([payout.path, ...paths]);
+    const previous = saved.get(payout.path);
+    if (previous) {
+      if (previous.riderId === riderId && previous.method === method && timestamp(previous.paidAt) === paidAt
+        && previous.amountPaise === expectedAmountPaise && JSON.stringify(previous.deliveryIds) === JSON.stringify(ids)) return;
+      throw new DeliveryError("already-exists", "This transfer reference already appears in payout history. Review that receipt before recording another payout.");
+    }
+    const jobs = paths.map((path) => saved.get(path));
+    if (!jobs.every((job) => payableRiderEarning(job, riderId))) {
+      throw new DeliveryError("failed-precondition", "A selected delivery is no longer payable for this rider. Review the refreshed list and payout history.");
+    }
+    const deliveries = ids.map((deliveryId, index) => payoutDelivery(deliveryId, jobs[index]));
+    const amountPaise = deliveries.reduce((total, delivery) => total + delivery.amountPaise, 0);
+    if (amountPaise !== expectedAmountPaise) {
+      throw new DeliveryError("failed-precondition", "The earnings total changed. Review the refreshed list and payout history.");
+    }
+    const paymentTime = new RestTimestamp(paidAt);
+    tx.create(payout, { riderId, deliveryIds: ids, deliveries, amountPaise, currency: "INR", method, reference, paidAt: paymentTime, recordedAt: SERVER_TIMESTAMP, recordedBy });
+    for (const [index, path] of paths.entries()) {
+      tx.update(db.doc(path), { earnings: { ...jobs[index].earnings, status: "PAID", paidAt: paymentTime } });
+    }
+  });
+  return payoutReceipt(id, (await payout.get()).data());
 }
 
 async function closeTicket(db, id) {
