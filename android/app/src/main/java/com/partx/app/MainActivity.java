@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(PartXRazorpayPlugin.class);
+        registerPlugin(PartXPushPlugin.class);
         super.onCreate(state);
     }
 

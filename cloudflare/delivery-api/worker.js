@@ -91,9 +91,13 @@ export function createWorker({ fetcher = fetch } = {}) {
     for (let index = 0; index < devices.length; index += 5) {
       await Promise.allSettled(devices.slice(index, index + 5).map(async (device) => {
         if (typeof device.token !== "string") return;
+        const data = { title: message.title, body: message.body, link: message.link, tag: `delivery-${id}` };
+        const transport = device.platform === "android"
+          ? { data: { ...data, userId: message.userId }, android: { priority: "high", ttl: "3600s" } }
+          : { data, webpush: { fcm_options: { link: message.link } } };
         const response = await fetcher(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`, {
           method: "POST", headers: { Authorization: `Bearer ${await auth.accessToken(env)}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ message: { token: device.token, data: { title: message.title, body: message.body, link: message.link, tag: `delivery-${id}` }, webpush: { fcm_options: { link: message.link } }, android: { priority: "high" } } }), signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ message: { token: device.token, ...transport } }), signal: AbortSignal.timeout(8000),
         });
         if (!response.ok) {
           const failure = await response.json().catch(() => ({}));

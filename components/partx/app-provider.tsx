@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
 import { GoogleAuthProvider, browserLocalPersistence, browserSessionPersistence, setPersistence, createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
 import { arrayUnion, collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import type { AppLocation, CartLine, CustomerUser, Garage, LiveAnnouncement, Order, OrderStage, PartnerStore, PaymentMethod, PaymentOrderStatus, Product, SellerPaymentStatus, SellerProduct, StorePaymentSettings, UserRole, Vehicle, VerifiedProductFitment } from "@/lib/types";
@@ -11,7 +12,8 @@ import { demoStores } from "@/lib/marketplace-data";
 import { createPartXId } from "@/lib/seller-data";
 import { createPaymentOrderId, developmentPaymentSettings, isValidUtr, normalizeUtr, paymentExpiresAt } from "@/lib/upi-payments";
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "@/lib/browser-storage";
-import { browserNotificationPermission, registerPushNotifications, unregisterPushNotifications } from "@/lib/push-notifications";
+import { androidPush, usesAndroidPush } from "@/lib/android-push";
+import { pushNotificationPermission, registerPushNotifications, unregisterPushNotifications } from "@/lib/push-notifications";
 import { formatDeliveryTime } from "@/lib/delivery-time";
 import { freeDeliverySlots, hasMapPin, occupiesDeliveryOffer, quoteDelivery } from "@/lib/delivery-pricing";
 import { deliveryCall } from "@/lib/rider";
@@ -237,16 +239,34 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    queueMicrotask(() => { if (!cancelled) { setNotificationError(""); setNotificationsEnabled(false); } });
-    if (!user || browserNotificationPermission() !== "granted") return () => { cancelled = true; };
-    void registerPushNotifications(user).then((result) => {
-      if (cancelled) return;
-      setNotificationPermission(browserNotificationPermission());
-      setNotificationsEnabled(result.enabled);
-      setNotificationError(result.enabled ? "" : result.reason);
-    });
-    return () => { cancelled = true; };
-  }, [user]);
+    let checking = false;
+    const native = usesAndroidPush();
+    async function refreshNotifications() {
+      if (checking || cancelled) return;
+      checking = true;
+      try {
+        if (native && firebaseHydrated) await androidPush.clearRecipientUnless({ userId: user?.id });
+        const permission = await pushNotificationPermission();
+        const result = user && permission === "granted" ? await registerPushNotifications(user, false) : null;
+        if (cancelled) return;
+        setNotificationPermission(permission);
+        setNotificationsEnabled(result?.enabled ?? false);
+        setNotificationError(result?.enabled === false ? result.reason : "");
+      } catch {
+        if (!cancelled) setNotificationsEnabled(false);
+      } finally {
+        checking = false;
+      }
+    }
+    void refreshNotifications();
+    const foreground = native ? CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) void refreshNotifications();
+    }) : undefined;
+    return () => {
+      cancelled = true;
+      void foreground?.then((handle) => handle.remove()).catch(() => undefined);
+    };
+  }, [user, firebaseHydrated]);
 
   useEffect(() => {
     const stopStores = onSnapshot(collection(firestore, "stores"), (snapshot) => {
@@ -890,7 +910,7 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
       }
       const result = await registerPushNotifications(user);
       if (firebaseAuth.currentUser?.uid !== user.id) return false;
-      setNotificationPermission(browserNotificationPermission());
+      setNotificationPermission(await pushNotificationPermission().catch(() => "unsupported" as const));
       setNotificationsEnabled(result.enabled);
       setNotificationError(result.enabled ? "" : result.reason);
       return result.enabled;

@@ -24,6 +24,9 @@ if (partxAppRole == 'rider' && !keystorePropertiesFile.exists() && gradle.startP
 android {
     namespace = "com.partx.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    if (partxAppRole == 'customer') {
+        sourceSets.main.res.srcDir 'src/customer/res'
+    }
     defaultConfig {
         applicationId partxApp.id
         minSdkVersion rootProject.ext.minSdkVersion
@@ -71,6 +74,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation 'com.google.firebase:firebase-messaging:26.0.2'
     implementation 'com.razorpay:checkout:1.6.41'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -444,6 +444,14 @@ test("users can register only their own notification devices", async () => {
     roles: ["customer"], activeRole: "customer", storeIds: [], updatedAt: serverTimestamp(),
   }));
   await assertSucceeds(deleteDoc(deviceRef));
+  const androidData = { userId: "customer-1", token: "valid-android-registration-token", platform: "android", roles: ["customer"], activeRole: "customer", storeIds: [], updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(deviceRef, androidData));
+  await assertSucceeds(updateDoc(deviceRef, { token: "valid-rotated-registration-token" }));
+  await assertFails(getDoc(doc(otherCustomer, "notificationDevices", "device-customer-1")));
+  await assertFails(deleteDoc(doc(otherCustomer, "notificationDevices", "device-customer-1")));
+  const seller = environment.authenticatedContext("seller-1").firestore();
+  await assertFails(setDoc(doc(seller, "notificationDevices", "forged-android"), { ...androidData, userId: "seller-1" }));
+  await assertSucceeds(deleteDoc(deviceRef));
 });
 
 test("only the owning seller can remove or restore a failed payment without changing money/status", async () => {

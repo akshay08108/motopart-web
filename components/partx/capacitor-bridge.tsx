@@ -9,6 +9,9 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { appRole, roleHome, roleLogin } from "@/lib/app-role";
+import { androidPush, usesAndroidPush, type PushOrder } from "@/lib/android-push";
+import { orderHref } from "@/lib/navigation";
+import { usePartX } from "./app-provider";
 import { AndroidUpdateBanner } from "./android-update-banner";
 
 function dismissTopLayer() {
@@ -43,8 +46,24 @@ function dismissTopLayer() {
 export function CapacitorBridge() {
   const pathname = usePathname();
   const router = useRouter();
+  const { user, authHydrated } = usePartX();
   const pathnameRef = useRef(pathname);
   const [online, setOnline] = useState(true);
+  const [openedOrder, setOpenedOrder] = useState<PushOrder>();
+
+  useEffect(() => {
+    if (!usesAndroidPush()) return;
+    const listener = androidPush.addListener("orderOpened", setOpenedOrder);
+    return () => { void listener.then((handle) => handle.remove()).catch(() => undefined); };
+  }, []);
+
+  useEffect(() => {
+    if (!openedOrder || !authHydrated) return;
+    if (user?.id === openedOrder.userId && /^[A-Za-z0-9_-]{1,80}$/.test(openedOrder.orderId)) {
+      router.push(orderHref(openedOrder.orderId));
+    }
+    queueMicrotask(() => setOpenedOrder((current) => current === openedOrder ? undefined : current));
+  }, [openedOrder, authHydrated, user?.id, router]);
 
   useEffect(() => {
     pathnameRef.current = pathname;

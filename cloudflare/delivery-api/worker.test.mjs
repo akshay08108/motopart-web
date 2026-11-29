@@ -123,6 +123,7 @@ test("health, CORS, methods and input limits fail safely without exposing creden
 });
 
 test("REST transactions deliver an order with OTP, exact server time, COD collection and notifications", async () => {
+  await db.doc("notificationDevices/customer-android").set({ userId: "customer", token: "customer-android-notification-token", platform: "android" });
   const deliveryId = await pickedUp();
   const customerCode = await call("getPartXDeliveryCode", "customer", { deliveryId }); assert.equal(customerCode.status, 200);
   const { code } = customerCode.body.data;
@@ -139,6 +140,14 @@ test("REST transactions deliver an order with OTP, exact server time, COD collec
   assert.equal((await db.doc(`deliverySecrets/${deliveryId}`).get()).exists, false);
   await Promise.all(pending.splice(0)); assert.ok(notifications.some((message) => message.message.token.startsWith("rider-")));
   assert.ok(notifications.some((message) => message.message.data.title.includes("delivered")));
+  const delivered = notifications.map(({ message }) => message).filter(({ data }) => data.title.includes("delivered"));
+  const android = delivered.find(({ token }) => token === "customer-android-notification-token");
+  const web = delivered.find(({ token }) => token === "customer-local-test-notification-token");
+  assert.equal(android?.data.userId, "customer");
+  assert.equal(android?.data.link, "/orders/order");
+  assert.equal(android?.android.priority, "high");
+  assert.equal(web?.data.userId, undefined);
+  assert.equal(web?.webpush.fcm_options.link, "/orders/order");
   assert.ok(notifications.every((message) => !JSON.stringify(message).includes(code)));
 });
 

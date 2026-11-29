@@ -158,6 +158,8 @@ Increase the customer `versionCode` and set the `versionName` in `public/android
 
 Use this command for production changes that should reach both the web and customer app. Android users with an update-enabled APK see **Update available** when the app checks for a release and can approve installation. Older builds can install the APK from its GitHub release directly.
 
+On the customer APK, **Account → Enable notifications** requests Android permission and registers the device for PartX pickup and delivery updates through Firebase Cloud Messaging. Tapping an alert opens the corresponding order. The customer build includes the public Firebase client configuration for `com.partx.app`. The delivery Worker and Firestore rules must be deployed before the APK is released.
+
 ### Firebase and future native features
 
 The current app uses the Firebase JavaScript SDK for email/password authentication and Firestore, so it does not need `google-services.json`. Authentication persistence remains in the Android WebView storage. Add `android/app/google-services.json` only when native Firebase features such as Firebase Cloud Messaging or native Google sign-in are introduced; that file is ignored by Git.

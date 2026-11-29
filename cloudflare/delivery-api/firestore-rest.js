@@ -145,7 +145,7 @@ export function createFirestoreRest({ projectId, accessToken, fetcher = fetch, b
   async function notificationDevices(userId) {
     const rows = await request(`${root}:runQuery`, { structuredQuery: {
       from: [{ collectionId: "notificationDevices" }],
-      select: { fields: [{ fieldPath: "token" }] },
+      select: { fields: [{ fieldPath: "token" }, { fieldPath: "platform" }] },
       where: { fieldFilter: { field: { fieldPath: "userId" }, op: "EQUAL", value: { stringValue: userId } } }, limit: 20,
     } });
     return rows.filter((row) => row.document).map((row) => ({ name: row.document.name, ...decodeFields(row.document.fields ?? {}) }));
