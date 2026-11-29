@@ -37,6 +37,10 @@ Customer and seller registrations are active immediately. Sellers can create the
 
 Sellers can upload JPG, PNG or WebP product images up to 5 MB immediately after creating a store. Bulk inventory supports an optional Barcode column. Standard USB or Bluetooth scanners configured in HID/keyboard mode can scan directly into that field without a scanner SDK.
 
+### Verified vehicle fitment
+
+Import supplier-confirmed mappings through the Firebase Console or a trusted admin process into `verifiedProductFitments`, with one document per product and vehicle configuration. Each public catalogue document uses the Firestore `productId`, the canonical `vehicleModelId` from the vehicle catalogue, a numeric `year`, and strings for `fuel` and `variant`. Include `engine` when the supplier specifies an engine code. A seller's model list provides a model match only. Keep private supplier details out of these public documents.
+
 ## Quality checks
 
 ```bash

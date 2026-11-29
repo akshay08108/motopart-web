@@ -209,12 +209,14 @@ export function VehiclePicker({ vehicles, activeVehicleId, saving, error, canClo
             const model = selected?.model ?? String(data.get("model") ?? "").trim();
             if (!vehicleMake || !model) return;
             onSave({ id: crypto.randomUUID(), vehicleModelId: selected?.vehicleModelId, make: vehicleMake, model,
-              year: year ? Number(year) : undefined, fuel: fuel || undefined, variant: variant.trim() || undefined, registration: registration.trim() || undefined });
+              year: year ? Number(year) : undefined, fuel: fuel || undefined, variant: variant.trim() || undefined,
+              engine: String(data.get("engine") ?? "").trim() || undefined, registration: registration.trim() || undefined });
           }}>
             {manual && <><label>Manufacturer<input name="make" required maxLength={60} placeholder="e.g. Maruti Suzuki" disabled={saving}/></label><label>Model<input name="model" required maxLength={60} placeholder="e.g. Swift" disabled={saving}/></label></>}
             <label>Model year <span>Optional</span><input type="number" inputMode="numeric" min={1886} max={new Date().getFullYear() + 1} step={1} value={year} onChange={(event) => setYear(event.target.value)} placeholder="e.g. 2020" disabled={saving}/></label>
             <label>Fuel type <span>Optional</span><select value={fuel} onChange={(event) => setFuel(event.target.value)} disabled={saving}><option value="">I’m not sure / Add later</option>{guide?.fuelTypes.length ? <><optgroup label="From model guide">{guide.fuelTypes.map((item) => <option key={item}>{item}</option>)}</optgroup><optgroup label="Other fuel — check your RC">{fuels.filter((item) => !guide.fuelTypes.includes(item)).map((item) => <option key={item}>{item}</option>)}</optgroup></> : fuels.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Variant / trim <span>Optional</span><input value={variant} onChange={(event) => setVariant(event.target.value)} maxLength={60} placeholder="e.g. VXi · from your RC" disabled={saving}/></label>
+            <label>Engine code <span>Optional</span><input name="engine" maxLength={60} placeholder="e.g. K12N, if known" disabled={saving}/></label>
             <label>Registration number <span>Optional</span><input value={registration} onChange={(event) => setRegistration(event.target.value.toUpperCase())} maxLength={20} autoCapitalize="characters" placeholder="e.g. TS 09 AB 1234" disabled={saving}/></label>
             <div className={styles.guidance}>
               {guideLoading ? <p role="status">Loading fuel and trim guidance…</p> : guide ? <><b>Catalogue guidance</b><p>{guide.fuelTypes.join(" · ")}</p><p>{guide.trimLadder}</p></> : <p>No detailed guide for this model yet. Use your RC, or leave details blank.</p>}

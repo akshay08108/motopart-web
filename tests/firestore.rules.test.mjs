@@ -10,6 +10,19 @@ import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, ser
 const projectId = "demo-partx-rules";
 let environment;
 
+test("verified fitment is readable in the catalogue and writable only through trusted administration", async () => {
+  const collectionName = "verifiedProductFitments";
+  const mapping = { productId: "part-1", vehicleModelId: "swift", year: 2022, fuel: "Petrol", variant: "VXi" };
+  await environment.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), collectionName, "part-1-swift"), mapping));
+  const guest = environment.unauthenticatedContext().firestore();
+  await assertSucceeds(getDocs(query(collection(guest, collectionName), where("vehicleModelId", "==", mapping.vehicleModelId))));
+  for (const uid of ["seller-1", "customer-1"]) {
+    const database = environment.authenticatedContext(uid, { email_verified: true }).firestore();
+    await assertFails(updateDoc(doc(database, collectionName, "part-1-swift"), { year: 2023 }));
+    await assertFails(setDoc(doc(database, collectionName, "unverified"), mapping));
+  }
+});
+
 test("rider payout receipts are private to the Worker, even for the rider and owner", async () => {
   await environment.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), "riderPayouts", "receipt"), { riderId: "rider-1", reference: "TRANSFER1234" }));
   for (const uid of ["rider-1", "seller-1", "customer-1", "owner"]) {

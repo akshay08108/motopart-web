@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { searchParts } from "@/lib/catalog-search";
 import { productHref } from "@/lib/navigation";
+import { fitmentLabels, productFitment } from "@/lib/vehicle-fitment";
 import { usePartX } from "./app-provider";
 import { Icon } from "./icons";
 
@@ -14,7 +15,8 @@ export function PartSearch({ value, onChange, onSearch, className = "", label = 
   className?: string; label?: string; placeholder?: string;
 }) {
   const router = useRouter();
-  const { catalog } = usePartX();
+  const { catalog, vehicles, activeVehicleId } = usePartX();
+  const vehicle = vehicles.find(({ id }) => id === activeVehicleId) ?? vehicles[0];
   const [localValue, setLocalValue] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -56,7 +58,7 @@ export function PartSearch({ value, onChange, onSearch, className = "", label = 
     </form>
     {show ? <div className="px-search-dropdown" onMouseDown={(event) => event.preventDefault()}><div id={`${id}-results`} role="listbox" aria-label="Relevant search suggestions">
       {categories.length ? <><p>Related searches</p>{categories.map((category, index) => <button type="button" role="option" aria-selected={active === index} id={`${id}-option-${index}`} key={category} onClick={() => search(category)}><Icon name="search"/><span>{category}</span><Icon name="arrow"/></button>)}</> : null}
-      {products.length ? <><p>Matching parts</p>{products.map((product, index) => <Link role="option" aria-selected={active === index + categories.length} id={`${id}-option-${index + categories.length}`} href={productHref(product.id)} key={product.id} onClick={() => { setOpen(false); input.current?.blur(); }}><Image src={product.imageUrl ?? `/parts/${product.imageIndex}-v2.png`} alt="" width={40} height={36}/><span><b>{product.name}</b><small>{product.seller} · {product.partNumber}</small></span><strong>₹{product.price.toLocaleString("en-IN")}</strong></Link>)}</> : <p>No matching parts yet. Try a brand, part number or category.</p>}
+      {products.length ? <><p>Matching parts</p>{products.map((product, index) => <Link role="option" aria-selected={active === index + categories.length} id={`${id}-option-${index + categories.length}`} href={productHref(product.id)} key={product.id} onClick={() => { setOpen(false); input.current?.blur(); }}><Image src={product.imageUrl ?? `/parts/${product.imageIndex}-v2.png`} alt="" width={40} height={36}/><span><b>{product.name}</b><small>{product.seller} · {product.partNumber}</small>{vehicle && <small>{fitmentLabels[productFitment(product, vehicle)]}</small>}</span><strong>₹{product.price.toLocaleString("en-IN")}</strong></Link>)}</> : <p>No matching parts yet. Try a brand, part number or category.</p>}
       <button type="button" role="option" aria-selected={active === count - 1} id={`${id}-option-${count - 1}`} className="px-search-view-all" onClick={() => search(query)}>Search all results for “{query}”<Icon name="arrow"/></button>
     </div></div> : null}
   </div>;

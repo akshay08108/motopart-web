@@ -6,11 +6,20 @@ export type Vehicle = {
   model: string;
   variant?: string;
   fuel?: string;
+  engine?: string;
   transmission?: string;
   registration?: string;
 };
 
 export type ProductKind = "Genuine/OEM" | "OEM-equivalent" | "Premium aftermarket" | "Budget aftermarket";
+
+export type VerifiedProductFitment = {
+  vehicleModelId: string;
+  year: number;
+  fuel: string;
+  variant: string;
+  engine?: string;
+};
 
 export type Product = {
   returnable?: boolean;
@@ -31,6 +40,7 @@ export type Product = {
   imageUrl?: string;
   barcode?: string;
   compatibleVehicleIds: string[];
+  verifiedFitments?: VerifiedProductFitment[];
   stock: number;
   deliveryLabel: string;
   warranty: string;

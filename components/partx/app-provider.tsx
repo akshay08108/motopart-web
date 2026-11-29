@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { GoogleAuthProvider, browserLocalPersistence, browserSessionPersistence, setPersistence, createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
 import { arrayUnion, collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
-import type { AppLocation, CartLine, CustomerUser, Garage, LiveAnnouncement, Order, OrderStage, PartnerStore, PaymentMethod, PaymentOrderStatus, Product, SellerPaymentStatus, SellerProduct, StorePaymentSettings, UserRole, Vehicle } from "@/lib/types";
+import type { AppLocation, CartLine, CustomerUser, Garage, LiveAnnouncement, Order, OrderStage, PartnerStore, PaymentMethod, PaymentOrderStatus, Product, SellerPaymentStatus, SellerProduct, StorePaymentSettings, UserRole, Vehicle, VerifiedProductFitment } from "@/lib/types";
+import { readVerifiedFitment, sellerListsVehicle } from "@/lib/vehicle-fitment";
 import { getDemoCatalog } from "@/lib/demo-data";
 import { firebaseAuth, firestore } from "@/lib/firebase";
 import { demoStores } from "@/lib/marketplace-data";
@@ -134,6 +135,7 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
   const [stores, setStores] = useState<PartnerStore[]>(demoStores);
   const [firebaseStores, setFirebaseStores] = useState<FirebaseStoreRecord[]>([]);
   const [firebaseProducts, setFirebaseProducts] = useState<SellerProduct[]>([]);
+  const [fitmentRecords, setFitmentRecords] = useState<{ modelId: string; byProduct: Map<string, VerifiedProductFitment[]> }>();
   const [firebaseRatings, setFirebaseRatings] = useState<Array<{ storeId: string; stars: number }>>([]);
   const [announcements, setAnnouncements] = useState<LiveAnnouncement[]>([]);
   const [orderState, setOrderState] = useState<{ uid: string; entries: PartXOrder[]; ready: boolean } | null>(null);
@@ -193,7 +195,22 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
     occupiesDeliveryOffer(order) && (!order.deliveryPricingV1 || order.deliveryOfferSlot)).length);
   const garageReady = Boolean(customerId && savedGarage?.uid === customerId);
   const { vehicles, garages, activeVehicleId, needsVehicle } = garageReady && savedGarage ? savedGarage : emptyGarage;
+  const vehicleModelId = (vehicles.find(({ id }) => id === activeVehicleId) ?? vehicles[0])?.vehicleModelId;
   const location = customerId && savedLocation?.uid === customerId ? savedLocation.value : emptyLocation;
+
+  useEffect(() => {
+    if (!vehicleModelId) return;
+    return onSnapshot(query(collection(firestore, "verifiedProductFitments"), where("vehicleModelId", "==", vehicleModelId)), (snapshot) => {
+      const byProduct = new Map<string, VerifiedProductFitment[]>();
+      for (const source of snapshot.docs) {
+        const data = source.data();
+        const fitment = readVerifiedFitment(data);
+        if (!fitment || typeof data.productId !== "string" || !data.productId) continue;
+        byProduct.set(data.productId, [...(byProduct.get(data.productId) ?? []), fitment]);
+      }
+      setFitmentRecords({ modelId: vehicleModelId, byProduct });
+    }, () => setFitmentRecords(undefined));
+  }, [vehicleModelId]);
 
   useEffect(() => {
     if (!customerId) return;
@@ -406,6 +423,7 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
   }, [firebaseProducts, firebaseRatings, firebaseStores, stores]);
 
   const catalog = useMemo(() => {
+    const verified = fitmentRecords?.modelId === vehicleModelId ? fitmentRecords?.byProduct : undefined;
     const storesById = new Map(marketplaceStores.map((store) => [store.id, store]));
     const ratingsBySeller = new Map(marketplaceStores.map((store) => [store.name.toLowerCase(), { rating: store.rating, reviews: store.ratingCount ?? 0 }]));
     const combined = new Map(getDemoCatalog().map((product) => {
@@ -414,10 +432,11 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
     }));
     for (const product of firebaseProducts) {
       const store = storesById.get(product.storeId);
-      combined.set(product.id, toCatalogProduct(product, store?.name ?? "PartX seller", vehicles, store?.rating ?? 0, store?.ratingCount ?? 0));
+      const listing = toCatalogProduct(product, store?.name ?? "PartX seller", vehicles, store?.rating ?? 0, store?.ratingCount ?? 0);
+      combined.set(product.id, { ...listing, verifiedFitments: verified?.get(product.id) });
     }
     return [...combined.values()];
-  }, [firebaseProducts, marketplaceStores, vehicles]);
+  }, [firebaseProducts, fitmentRecords, marketplaceStores, vehicleModelId, vehicles]);
 
   const catalogById = useMemo(() => new Map(catalog.map((product) => [product.id, product])), [catalog]);
   const storesById = useMemo(() => new Map(marketplaceStores.map((store) => [store.id, store])), [marketplaceStores]);
@@ -934,7 +953,6 @@ function toPartnerStore(store: FirebaseStoreRecord, products: SellerProduct[], e
 }
 
 function toCatalogProduct(product: SellerProduct, storeName: string, vehicles: Vehicle[], rating: number, ratingCount: number): Product {
-  const compatibility = product.compatibility.toLowerCase();
   return {
     id: product.id,
     brand: product.brand.toUpperCase(),
@@ -951,7 +969,7 @@ function toCatalogProduct(product: SellerProduct, storeName: string, vehicles: V
     imageIndex: stableImageIndex(product.id),
     imageUrl: product.imageUrl,
     barcode: product.barcode,
-    compatibleVehicleIds: vehicles.filter((vehicle) => compatibility.includes(vehicle.make.toLowerCase()) && compatibility.includes(vehicle.model.toLowerCase())).map((vehicle) => vehicle.id),
+    compatibleVehicleIds: vehicles.filter((vehicle) => sellerListsVehicle(product.compatibility, vehicle)).map((vehicle) => vehicle.id),
     stock: product.stock,
     deliveryLabel: "Delivery estimate at checkout",
     warranty: product.warranty,

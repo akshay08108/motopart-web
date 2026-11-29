@@ -5,5 +5,5 @@ export function vehicleName(vehicle: Vehicle) {
 }
 
 export function vehicleDetails(vehicle: Vehicle) {
-  return [vehicle.variant, vehicle.fuel, vehicle.transmission].filter(Boolean).join(" · ") || "Model saved for fitment";
+  return [vehicle.variant, vehicle.fuel, vehicle.engine, vehicle.transmission].filter(Boolean).join(" · ") || "Model saved for fitment";
 }

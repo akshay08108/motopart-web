@@ -578,6 +578,11 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /verifiedProductFitments/{fitmentId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /announcements/{announcementId} {
       allow read: if true;
       allow create: if isSeller()

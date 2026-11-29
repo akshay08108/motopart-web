@@ -184,9 +184,13 @@ button, select { cursor: pointer; }
 .px-detail-price span { font-size: 11px; }
 .px-fitment-box { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1px solid var(--px-line); background: var(--px-surface); }
 .px-fitment-box.fits { border-color: #199d5d; background: color-mix(in srgb,#23b66e 10%,var(--px-card)); }
-.px-fitment-box > svg { width: 26px; color: #199d5d; }
+.px-fitment-box > svg { width: 26px; color: var(--px-muted); }
+.px-fitment-box.fits > svg { color: #199d5d; }
 .px-fitment-box div { display: grid; }
 .px-fitment-box span { margin-top: 3px; color: var(--px-muted); font-size: 11px; }
+.px-fitment-box a { margin-top: 6px; text-decoration: underline; font-size: 11px; overflow-wrap: anywhere; }
+.px-detail-delivery { display: grid; gap: 4px; color: var(--px-muted); font-size: 12px; margin-top: 12px; }
+.px-detail-delivery button { justify-self: start; }
 .px-specs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 24px 0; border: 1px solid var(--px-line); }
 .px-specs div { display: grid; gap: 4px; padding: 14px; border-bottom: 1px solid var(--px-line); }
 .px-specs div:nth-child(odd) { border-right: 1px solid var(--px-line); }

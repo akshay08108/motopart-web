@@ -106,7 +106,7 @@ export function createWorker({ fetcher = fetch } = {}) {
   return {
     async fetch(request, env, context = { waitUntil: () => {} }) {
       const origin = request.headers.get("Origin");
-      const allowed = (env.ALLOWED_ORIGINS ?? "https://motopart-web.vercel.app").split(",").map((item) => item.trim());
+      const allowed = (env.ALLOWED_ORIGINS ?? "https://partx.autos,https://motopart-web.vercel.app").split(",").map((item) => item.trim());
       if (origin && !allowed.includes(origin)) return json({ error: { code: "permission-denied", message: "This origin is not allowed." } }, 403);
       const cors = origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600" } });

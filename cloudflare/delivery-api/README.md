@@ -31,7 +31,7 @@ Never add the key to Git, `NEXT_PUBLIC_*`, a frontend build, browser storage, or
 Public configuration in `wrangler.jsonc`:
 
 - `FIREBASE_PROJECT_ID`: `partx-production`.
-- `ALLOWED_ORIGINS`: exact comma-separated web origins, currently `https://motopart-web.vercel.app`.
+- `ALLOWED_ORIGINS`: exact comma-separated origins for the PartX domain, Vercel domain, and installed Android apps.
 - `NEXT_PUBLIC_PARTX_DELIVERY_API_URL` in the Next.js build can override the endpoint. The existing Worker URL is the default.
 
 Health endpoint: `GET /health`. A 503 with `configuration: required` means the secret is missing or malformed. A 200 with `configuration: present` confirms configuration exists; it is not a database transaction or authentication test.

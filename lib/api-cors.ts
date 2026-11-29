@@ -4,6 +4,7 @@ const allowedOrigins = new Set([
   "https://localhost",
   "http://localhost",
   "capacitor://localhost",
+  "https://partx.autos",
   "https://motopart-web.vercel.app",
 ]);
 
