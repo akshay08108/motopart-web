@@ -152,6 +152,12 @@ Outputs are written to:
 
 Without `android/key.properties`, Gradle can compile the release variant but will not produce an installable signed production artifact.
 
+### Release the customer APK with the website
+
+Increase the customer `versionCode` and set the `versionName` in `public/android-releases.json`, commit the release, and run `pnpm release:customer` from a clean checkout. The command builds and verifies the signed APK, publishes its download on GitHub, pushes the same commit to Vercel's production branch, and confirms that `partx.autos` advertises the new APK. It requires an authenticated GitHub CLI, the existing customer signer in `android/key.properties`, Android build tools 36.0.0 and the usual public build configuration. Keep the signing key on the build machine.
+
+Use this command for production changes that should reach both the web and customer app. Android users with an update-enabled APK see **Update available** when the app checks for a release and can approve installation. Older builds can install the APK from its GitHub release directly.
+
 ### Firebase and future native features
 
 The current app uses the Firebase JavaScript SDK for email/password authentication and Firestore, so it does not need `google-services.json`. Authentication persistence remains in the Android WebView storage. Add `android/app/google-services.json` only when native Firebase features such as Firebase Cloud Messaging or native Google sign-in are introduced; that file is ignored by Git.

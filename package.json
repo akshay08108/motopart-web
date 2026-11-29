@@ -22,6 +22,7 @@
     "android:customer": "PARTX_ANDROID_APP=customer pnpm android:release",
     "android:seller": "PARTX_ANDROID_APP=seller pnpm android:release",
     "android:rider": "PARTX_ANDROID_APP=rider pnpm android:release",
+    "release:customer": "node scripts/release-customer-android.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-partx-rules \"node --test tests/firestore.rules.test.mjs\"",
     "test:riders": "node --test functions/rider-service.test.js",
     "test:rider-earnings": "node --experimental-strip-types --test tests/rider-earnings.test.mjs",
