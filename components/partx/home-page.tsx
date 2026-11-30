@@ -9,6 +9,7 @@ import { usePartX } from "./app-provider";
 import { Icon } from "./icons";
 import { ProductCard } from "./product-card";
 import { PartSearch } from "./part-search";
+import { NearbyLocation } from "./nearby-location";
 import { DeliveryLocationButton } from "./delivery-location-button";
 import { HomeVehicleFinder } from "./home-vehicle-finder";
 import { matchesVehicle } from "@/lib/vehicle-fitment";
@@ -28,7 +29,7 @@ const categories = [
 ] as const;
 
 export function HomePage() {
-  const { vehicles, activeVehicleId, setActiveVehicleId, catalog, user } = usePartX();
+  const { vehicles, activeVehicleId, setActiveVehicleId, catalog, user, notificationPermission, enableNotifications, notificationError } = usePartX();
   const [vehicleError, setVehicleError] = useState("");
   const activeVehicle = vehicles.find((vehicle) => vehicle.id === activeVehicleId) ?? vehicles[0];
   const compatibleParts = catalog.filter((product) => matchesVehicle(product, activeVehicle));
@@ -106,6 +107,11 @@ export function HomePage() {
       {vehicleError && <p className={styles.vehicleError} role="alert">{vehicleError}</p>}
     </section>
 
+    <section className="px-container">
+      <NearbyLocation/>
+      {user?.roles.includes("customer") && notificationPermission === "default" && <button className="px-btn px-btn-outline" onClick={() => void enableNotifications()}>Enable order notifications</button>}
+      {notificationError && <p role="status">{notificationError}</p>}
+    </section>
     <section className={`px-container ${styles.section}`} aria-labelledby="storefront-categories">
       <div className={styles.sectionHeading}>
         <h2 id="storefront-categories">Shop by category</h2>
