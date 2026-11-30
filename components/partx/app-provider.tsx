@@ -84,6 +84,8 @@ type AppContextValue = {
   garageReady: boolean;
   needsVehicle: boolean;
   skipVehicleSetup: () => Promise<void>;
+  browsingLocation: AppLocation;
+  setBrowsingLocation: (value: AppLocation) => void;
   location: AppLocation;
   setLocation: (location: AppLocation) => Promise<void>;
   garages: Garage[];
@@ -198,6 +200,7 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
   const garageReady = Boolean(customerId && savedGarage?.uid === customerId);
   const { vehicles, garages, activeVehicleId, needsVehicle } = garageReady && savedGarage ? savedGarage : emptyGarage;
   const vehicleModelId = (vehicles.find(({ id }) => id === activeVehicleId) ?? vehicles[0])?.vehicleModelId;
+  const [area, setArea] = useState<{ owner: string | undefined; value: AppLocation } | null>(null);
   const location = customerId && savedLocation?.uid === customerId ? savedLocation.value : emptyLocation;
 
   useEffect(() => {
@@ -550,6 +553,8 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
       await removeAccountVehicle(firestore, customerId, id);
     },
     skipVehicleSetup: () => saveGaragePreferences({ needsVehicle: false }),
+    browsingLocation: area && area.owner === customerId ? area.value : location,
+    setBrowsingLocation: (value) => setArea({ owner: customerId, value }),
     location,
     setLocation: async (nextLocation) => {
       const saved = Object.fromEntries(Object.entries(nextLocation).filter(([, value]) => value !== undefined)) as AppLocation;
@@ -922,7 +927,7 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
       removeBrowserStorage("local", AUTH_PROFILE_CACHE_KEY);
       await firebaseSignOut(firebaseAuth);
     },
-  }), [cartReady, cartError, retryCart, changeCart, trackCheckout, cartNotice, theme, saveGaragePreferences, resolvedCart, vehicles, activeVehicleId, location, garages, garageReady, needsVehicle, customerId, customerDevice, isGuest, continueAsGuest, emailVerified, marketplaceStores, announcements, catalog, catalogById, storesById, orders, ordersReady, freeDeliveriesRemaining, liveOrderUpdate, user, hydrated, firebaseHydrated, notificationPermission, notificationError, notificationsEnabled]);
+  }), [area, cartReady, cartError, retryCart, changeCart, trackCheckout, cartNotice, theme, saveGaragePreferences, resolvedCart, vehicles, activeVehicleId, location, garages, garageReady, needsVehicle, customerId, customerDevice, isGuest, continueAsGuest, emailVerified, marketplaceStores, announcements, catalog, catalogById, storesById, orders, ordersReady, freeDeliveriesRemaining, liveOrderUpdate, user, hydrated, firebaseHydrated, notificationPermission, notificationError, notificationsEnabled]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

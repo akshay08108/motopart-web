@@ -10,6 +10,8 @@ import type { PartnerStore } from "@/lib/types";
 import { categorizePart, categorySelection, partCategories } from "@/lib/part-categories";
 import { vehicleName } from "@/lib/vehicle-display";
 import { usePartX } from "./app-provider";
+import { NearbyLocation } from "./nearby-location";
+import { distanceBetween, hasMapPin } from "@/lib/delivery-pricing";
 import { Icon } from "./icons";
 import { ProductCard } from "./product-card";
 import { PartSearch } from "./part-search";
@@ -31,9 +33,9 @@ function ShopResults() {
   const [view, setView] = useState<"parts" | "stores">(!params.get("store") && params.get("view") === "stores" ? "stores" : "parts");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [sort, setSort] = useState(params.get("sort") ?? "recommended");
-  const [storeSort, setStoreSort] = useState("rated");
+  const [storeSort, setStoreSort] = useState("nearest");
   const [fitmentOnly, setFitmentOnly] = useState(params.get("fitment") === "selected");
-  const { vehicles, activeVehicleId, catalog, stores } = usePartX();
+  const { vehicles, activeVehicleId, catalog, stores, browsingLocation } = usePartX();
   const storeId = params.get("store");
   const selectedStore = stores.find((store) => store.id === storeId);
   const storeProductIds = useMemo(() => new Set(selectedStore?.listings.map((listing) => listing.productId)), [selectedStore]);
@@ -74,11 +76,15 @@ function ShopResults() {
       const haystack = normalizeSearch(`${store.name} ${store.location.address} ${store.businessHours} ${listingText}`);
       return !normalizedQuery || haystack.includes(normalizedQuery);
     });
-    if (storeSort === "products") list.sort((a, b) => b.listings.length - a.listings.length);
-    if (storeSort === "nearest") list.sort((a, b) => a.distanceKm - b.distanceKm);
-    if (storeSort === "rated") list.sort((a, b) => b.rating - a.rating);
-    return list;
-  }, [query, storeSort, stores]);
+    const nearby = list.flatMap((store) => {
+      const distanceKm = distanceBetween(browsingLocation, store.location);
+      return distanceKm !== null && distanceKm <= 20 ? [{ ...store, distanceKm }] : [];
+    });
+    if (storeSort === "products") nearby.sort((a, b) => b.listings.length - a.listings.length);
+    if (storeSort === "nearest") nearby.sort((a, b) => a.distanceKm - b.distanceKm);
+    if (storeSort === "rated") nearby.sort((a, b) => b.rating - a.rating);
+    return nearby;
+  }, [query, storeSort, stores, browsingLocation]);
 
   const categoryLinks = <nav aria-label="Part categories" className={styles.categoryList}>
     <Link href={catalogHref()} aria-current={!category ? "page" : undefined}>
@@ -100,6 +106,7 @@ function ShopResults() {
       <button role="tab" aria-selected={view === "parts"} className={view === "parts" ? "active" : ""} onClick={() => { setView("parts"); setQuery(""); }}>Shop parts</button>
       <button role="tab" aria-selected={view === "stores"} className={view === "stores" ? "active" : ""} onClick={() => { setView("stores"); setQuery(""); }}>Shop by store</button>
     </div>}
+    {view === "stores" && <NearbyLocation/>}
     <div className="px-shop-tools">
       {view === "parts" ? <PartSearch value={query} onChange={setQuery} onSearch={setQuery} className="px-catalog-search" label="Search catalog" placeholder="Search name, store, brand, OEM or part number"/> : <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search store, location, category or part" aria-label="Search stores"/>}
       {view === "parts" ? <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort parts"><option value="recommended">Recommended</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="rating">Top rated</option></select> : <select value={storeSort} onChange={(event) => setStoreSort(event.target.value)} aria-label="Sort stores"><option value="rated">Top rated</option><option value="products">Most products</option><option value="nearest">Nearest first</option></select>}
@@ -150,8 +157,8 @@ function ShopResults() {
         </section>
       </div>
     </> : <>
-      <div className="px-results-line"><b>{visibleStores.length} stores</b><span>New seller stores appear here automatically from Firebase</span></div>
-      {visibleStores.length ? <div className="px-store-directory">{visibleStores.map((store) => <StoreCard store={store} key={store.id}/>)}</div> : <div className="px-empty"><Icon name="store"/><h2>No matching stores</h2><p>Try a different store name, location, product, or category.</p><button className="px-btn px-btn-dark" onClick={() => setQuery("")}>Clear search</button></div>}
+      <div className="px-results-line"><b>{visibleStores.length} stores</b><span>Within 20 km</span></div>
+      {visibleStores.length ? <div className="px-store-directory">{visibleStores.map((store) => <StoreCard store={store} key={store.id}/>)}</div> : !hasMapPin(browsingLocation) ? <p>Set your location to see nearby stores.</p> : <div className="px-empty"><Icon name="store"/><h2>No matching stores within 20 km</h2><p>Try a different store name, location, product, or category.</p><button className="px-btn px-btn-dark" onClick={() => setQuery("")}>Clear search</button></div>}
     </>}
   </div>;
 }
@@ -159,7 +166,7 @@ function ShopResults() {
 function StoreCard({ store }: { store: PartnerStore }) {
   const inStock = store.listings.filter((listing) => listing.stock > 0).length;
   return <article className="px-store-card">
-    <header><span className="px-store-mark"><UploadedPhoto url={store.photoUrl} fallback={store.name.slice(0, 2).toUpperCase()}/></span><div><em><Icon name="check"/>PartX seller</em><h2>{store.name}</h2><p><Icon name="pin"/>{store.location.address}</p></div></header>
+    <header><span className="px-store-mark"><UploadedPhoto url={store.photoUrl} fallback={store.name.slice(0, 2).toUpperCase()}/></span><div><em><Icon name="check"/>PartX seller</em><h2>{store.name}</h2><p><Icon name="pin"/>{store.location.address} · {store.distanceKm.toFixed(1)} km away</p></div></header>
     <div className="px-store-metrics"><span><b>{store.rating > 0 ? `★ ${store.rating.toFixed(1)}` : "New"}</b>{store.ratingCount ? `${store.ratingCount} ratings` : "Store rating"}</span><span><b>{store.listings.length}</b>Listed parts</span><span><b>{inStock}</b>In stock</span></div>
     <div className="px-store-hours"><Icon name="orders"/><span><b>{store.businessHours}</b>{store.deliveryRadiusKm > 0 ? `Delivery up to ${store.deliveryRadiusKm} km` : "Pickup and delivery details at checkout"}</span></div>
     <Link className="px-btn px-btn-red" href={`/shop?store=${encodeURIComponent(store.id)}`}>View store<Icon name="arrow"/></Link>
