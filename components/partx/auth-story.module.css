@@ -34,7 +34,7 @@
 }
 
 .story .message > span { font-size: 11px; letter-spacing: .22em; }
-.story .message h1 {
+.story .message .title {
   margin: 17px 0 18px;
   font-family: "Plus Jakarta Sans Variable", sans-serif;
   font-size: clamp(40px, 4vw, 65px);
@@ -82,7 +82,7 @@
 }
 @media (max-height: 780px) and (min-width: 1001px) {
   .story .message { margin-top: 28px; }
-  .story .message h1 { font-size: clamp(38px, 3.7vw, 53px); margin-block: 12px; }
+  .story .message .title { font-size: clamp(38px, 3.7vw, 53px); margin-block: 12px; }
   .motionWrap, .scene { min-height: 290px; }
 }
 @media (min-width: 1600px) {

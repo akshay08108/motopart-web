@@ -401,8 +401,8 @@ body:has(.px-auth), body:has(.px-seller-pending) { padding-bottom: 0; }
 }
 .px-auth-message { position: relative; z-index: 2; width: min(620px,88%); margin-top: clamp(64px,10vh,120px); }
 .px-auth-message > span, .px-auth-heading > span { color: var(--px-red); font-size: 10px; font-weight: 900; letter-spacing: .19em; }
-.px-auth-message h1 { margin: 16px 0 20px; font: italic 900 clamp(52px,5vw,82px)/.91 "Sora Variable",sans-serif; letter-spacing: -.035em; text-transform: uppercase; }
-.px-auth-message h1 em { color: var(--px-red); font-style: inherit; }
+.px-auth-story-title { margin: 16px 0 20px; font: italic 900 clamp(52px,5vw,82px)/.91 "Sora Variable",sans-serif; letter-spacing: -.035em; text-transform: uppercase; }
+.px-auth-story-title em { color: var(--px-red); font-style: inherit; }
 .px-auth-message p { width: min(240px,100%); margin: 0; color: #b8bcc4; font-size: 16px; line-height: 1.55; }
 .px-auth-part { position: absolute; z-index: 1; right: -5%; bottom: 90px; width: 70%; height: 45%; object-fit: contain; filter: drop-shadow(0 30px 35px rgba(0,0,0,.65)); transform: rotate(-6deg); opacity: .72; }
 .px-auth-proof { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3,1fr); gap: 15px; margin-top: auto; padding-top: 48px; border-top: 1px solid rgba(255,255,255,.14); }

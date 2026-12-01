@@ -19,16 +19,20 @@ const roleCopy = {
   rider: { label: "PARTX RIDER", story: <>Pick up.<br/>Deliver.<br/><em>Keep moving.</em></>, storyDescription: "Your assigned deliveries, pickup details and customer destinations in one place.", heading: "Rider portal", signInDescription: "Sign in to view your pickups and deliveries.", registerDescription: "Create a rider account and verify your email to access the app." },
 } as const;
 
-export function RoleChoicePage() {
+export function RoleChoicePage({ storefront = false, showSeller = true }: { storefront?: boolean; showSeller?: boolean } = {}) {
   return <main className={`px-auth px-role-gateway ${storyStyles.auth}`}>
-    <AuthStory role="customer"/>
+    <AuthStory role="customer" supporting={storefront}/>
     <section className="px-auth-panel px-role-panel">
       <Link href="/" className="px-auth-mobile-brand" aria-label="PartX home"><Image src="/brand/partx-dark.png" alt="" width={48} height={48} priority/><span>Part<b>X</b></span></Link>
       <div className="px-role-wrap">
-        <div className="px-role-heading"><span>PARTX ACCOUNT</span><h1>How are you<br/>using PartX?</h1><p>Choose your account type to continue.</p></div>
+        <div className="px-role-heading">
+          <span>{storefront ? "PARTX MARKETPLACE" : "PARTX ACCOUNT"}</span>
+          <h1>{storefront ? "Car spare parts from local stores" : <>How are you<br/>using PartX?</>}</h1>
+          <p>{storefront ? "Find brake pads, filters, engine oil and more. Compare local sellers, then choose pickup or delivery where available." : "Choose your account type to continue."}</p>
+        </div>
         <div className="px-role-choices">
           <RoleChoice role="customer" title="Customer" description="Buy parts, compare stores and track orders"/>
-          <RoleChoice role="seller" title="Seller" description="Manage products, prices, packing and support"/>
+          {showSeller && <RoleChoice role="seller" title="Seller" description="Manage products, prices, packing and support"/>}
         </div>
       </div>
     </section>
@@ -251,11 +255,12 @@ function GoogleMark() {
   </svg>;
 }
 
-function AuthStory({ role, dedicated = false }: { role: UserRole; dedicated?: boolean }) {
+function AuthStory({ role, dedicated = false, supporting = false }: { role: UserRole; dedicated?: boolean; supporting?: boolean }) {
   const copy = roleCopy[role];
+  const StoryTitle = supporting ? "div" : "h1";
   return <section className={`px-auth-story ${storyStyles.story}`}>
     <AuthBrand role={role} dedicated={dedicated}/>
-    <div className={`px-auth-message ${storyStyles.message}`}><span>{copy.label}</span><h1>{copy.story}</h1><p>{copy.storyDescription}</p></div>
+    <div className={`px-auth-message ${storyStyles.message}`}><span>{copy.label}</span><StoryTitle className={`px-auth-story-title ${storyStyles.title}`}>{copy.story}</StoryTitle><p>{copy.storyDescription}</p></div>
     <AuthStoryMotion/>
     <div className={`px-auth-proof ${storyStyles.proof}`}>
       <div><Icon name="check"/><span><b>Verified fitment</b>Shop confidently</span></div>

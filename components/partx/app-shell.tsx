@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePartX } from "./app-provider";
 import { Icon } from "./icons";
+import { RoleChoicePage } from "./auth-page";
 import { SellerShell } from "./seller-shell";
 import { CartFeedback } from "./cart-feedback";
 import { PartSearch } from "./part-search";
@@ -26,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const active = (href: string) => href === "/" ? pathname === "/" : pathname.startsWith(href);
   const sellerRoute = pathname === "/seller" || pathname === "/seller-order" || pathname.startsWith("/seller/");
   const authRoute = pathname === "/login" || pathname.startsWith("/login/");
+  const publicHome = !appRole && pathname === "/";
   const riderRoute = pathname === "/rider" || pathname.startsWith("/rider/");
   const isCustomer = Boolean(user?.roles.includes("customer"));
   const isSeller = user?.activeRole === "seller";
@@ -58,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         destination = "/seller";
       }
     } else if (customerDevice && pathname === "/login") destination = "/login/customer";
-    else if (!user && !authRoute) destination = riderRoute ? "/login/rider" : sellerRoute ? "/login/seller" : customerDevice ? "/login/customer" : "/login";
+    else if (!user && !authRoute && (!publicHome || customerDevice)) destination = riderRoute ? "/login/rider" : sellerRoute ? "/login/seller" : customerDevice ? "/login/customer" : "/login";
     else if (user && needsEmailVerification && !authRoute) destination = roleLogin(user.activeRole);
     else if (user?.activeRole === "customer" && pathname === "/sell") destination = "/";
     else if (riderRoute && user?.activeRole !== "rider") destination = "/login/rider";
@@ -75,6 +77,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [destination, router]);
 
   if (destination) return <AuthLoading label="Opening PartX…"/>;
+  if (publicHome && (!authHydrated || (!user && !guestRoute))) {
+    return <RoleChoicePage storefront showSeller={authHydrated && !customerDevice}/>;
+  }
   if (!authHydrated) {
     const keepAuthFormMounted = authRoute && pathname !== "/login" && (!appRole || pathname === roleLogin(appRole));
     return keepAuthFormMounted ? children : <AuthLoading label="Opening PartX…"/>;
