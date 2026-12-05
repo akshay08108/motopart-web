@@ -7,7 +7,7 @@
 .rx-earnings-stats small{font-size:10px;color:var(--rx-muted);line-height:1.6}
 .rx-earnings-stats>div:first-child small{color:#b8cdc3}
 .rx-earnings-policy{display:flex;align-items:flex-start;gap:16px;margin-bottom:24px;padding:20px 24px}
-.rx-earnings-policy>svg{width:25px;height:25px;flex-shrink:0;color:#e91427;margin-top:2px}
+.rx-earnings-policy>svg{width:25px;height:25px;flex-shrink:0;color:var(--px-red);margin-top:2px}
 .rx-earnings-policy h2{font-size:16px;margin:0 0 8px;font-weight:750}
 .rx-earnings-policy p{font-size:12px;color:var(--rx-muted);line-height:1.8;margin:0;max-width:730px}
 .rx-earnings-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:28px 0 16px}

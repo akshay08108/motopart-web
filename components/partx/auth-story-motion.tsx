@@ -15,7 +15,7 @@ export function AuthStoryMotion() {
           <path d="M21 27Q55 6 89 27L85 39Q55 25 25 39Z" fill="#59616d" stroke="#a9b0bc"/>
           <path d="M14 30 6 33l4 12 9-3m77-12 8 3-4 12-9-3M40 13l-3 20m33-20 3 20" stroke="#adb4c0" strokeWidth="2"/>
           <path d="M24 58Q55 42 86 58l-4 11q-27-12-54 0Z" fill="#323943" stroke="#b6bdc9" strokeWidth="2"/>
-          <path d="M35 58q20-7 40 0" stroke="#ed101c" strokeWidth="3"/>
+          <path d="M35 58q20-7 40 0" stroke="var(--px-red)" strokeWidth="3"/>
         </svg>
         <span>Brakes</span>
       </div>
@@ -41,7 +41,7 @@ export function AuthStoryMotion() {
       <svg className={styles.route} viewBox="0 0 520 70" preserveAspectRatio="none" fill="none" focusable="false">
         <path d="M26 34h468" stroke="#48505b" strokeWidth="1" strokeDasharray="3 7"/>
         <path className={styles.routeFlow} d="M26 34h468" stroke="#f52937" strokeWidth="2" strokeDasharray="30 438"/>
-        <circle cx="26" cy="34" r="5" fill="#ed101c"/><circle cx="260" cy="34" r="5" fill="#ed101c"/><circle cx="494" cy="34" r="5" fill="#ed101c"/>
+        <circle cx="26" cy="34" r="5" fill="var(--px-red)"/><circle cx="260" cy="34" r="5" fill="var(--px-red)"/><circle cx="494" cy="34" r="5" fill="var(--px-red)"/>
       </svg>
       <div className={styles.routeLabels}><span>Your vehicle</span><span>Your store</span><span>Your door</span></div>
     </div>

@@ -67,7 +67,7 @@ export function DeliveryMapCanvas({ delivery, position, route, trail, fresh, foc
           lines.forEach((line) => line.remove()); lines = [];
           if (geometry?.length) {
             const coordinates = geometry.map(([lng, lat]) => [lat, lng] as [number, number]);
-            lines = [L.polyline(coordinates, { color: "#fff", weight: 8, opacity: 0.85, interactive: false }), L.polyline(coordinates, { color: "#ed1024", weight: 5, opacity: 0.95, dashArray: "8 9", lineCap: "round", lineJoin: "round", interactive: false })];
+            lines = [L.polyline(coordinates, { color: "#fff", weight: 8, opacity: 0.85, interactive: false }), L.polyline(coordinates, { color: "var(--px-red)", weight: 5, opacity: 0.95, dashArray: "8 9", lineCap: "round", lineJoin: "round", interactive: false })];
             lines.forEach((line) => line.addTo(view));
           }
         }
@@ -123,6 +123,10 @@ export function DeliveryMapCanvas({ delivery, position, route, trail, fresh, foc
 export function DeliveryMap({ delivery }: { delivery: RiderDelivery }) {
   const { user } = usePartX();
   const tracking = useDeliveryTracking(delivery, user?.id);
+  return <DeliveryMapView delivery={delivery} tracking={tracking}/>;
+}
+
+export function DeliveryMapView({ delivery, tracking }: { delivery: RiderDelivery; tracking: ReturnType<typeof useDeliveryTracking> }) {
   const [focus, setFocus] = useState(0);
   const [mapError, setMapError] = useState("");
   const fresh = freshRiderPosition(tracking.position, tracking.now);

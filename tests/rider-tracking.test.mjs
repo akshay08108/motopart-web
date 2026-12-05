@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {parseRiderPosition, freshRiderPosition, newerRiderPosition, recordRiderProgress} from '../lib/rider-tracking.ts';
+import {parseRiderPosition, freshRiderPosition, newerRiderPosition, recordRiderProgress, riderIsNearDestination} from '../lib/rider-tracking.ts';
 import {createRoadRouter} from '../lib/road-routing.ts';
 const point = {latitude:19.06,longitude:72.83,accuracy:25,updatedAt:100000};
 test('distance covered sums GPS movement, ignores unreliable fixes and breaks the trail after gaps', () => {
@@ -35,6 +35,21 @@ test('freshness uses received time, never treats stale or future fixes as live, 
  assert.equal(newerRiderPosition(point,{...point,updatedAt:90000}),point);
  assert.equal(newerRiderPosition(point,null),point);
  assert.equal(newerRiderPosition(null,point),point);
+});
+test('arrival requires a fresh, accurate rider fix and a nearby road route anchored to the rider', () => {
+  const now = 110_000;
+  assert.equal(riderIsNearDestination(point, point, 500, now), true);
+  assert.equal(riderIsNearDestination(point, point, 501, now), false);
+  for (const distance of [undefined, NaN, -1, Infinity]) {
+    assert.equal(riderIsNearDestination(point, point, distance, now), false);
+  }
+  assert.equal(riderIsNearDestination(point, null, 200, now), false);
+  assert.equal(riderIsNearDestination({ ...point, accuracy: 125 }, point, 200, now), false);
+  assert.equal(riderIsNearDestination(point, point, 200, 146_000), false);
+  assert.equal(riderIsNearDestination({ ...point, updatedAt: 175_500 }, point, 200, 176_000), false);
+  assert.equal(riderIsNearDestination({ ...point, latitude: 19.08 }, point, 200, now), false);
+  assert.equal(riderIsNearDestination({ ...point, latitude: 19.0606 }, point, 460, now), false);
+  assert.equal(riderIsNearDestination({ ...point, latitude: 19.0606 }, point, 300, now), true);
 });
 test('geometry requests parse actual GeoJSON roads, preserve longitude-first coordinates and keep pricing caches separate',async()=>{
  const calls=[]; const geometry=[[72.83,19.06],[72.831,19.061],[72.835,19.067]];

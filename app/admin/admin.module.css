@@ -21,7 +21,7 @@
 .rail { background: #151722; color: #f6f6fa; padding: 1.5rem 1rem; }
 .brand { display: flex; align-items: center; gap: .6rem; font: italic 800 1.55rem "Exo 2", sans-serif; }
 .brand img { border-radius: 50%; }
-.brand b { color: #e71937; }
+.brand b { color: var(--px-wordmark-red); }
 .rail nav { display: grid; gap: .3rem; margin-top: 2rem; }
 .rail button { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .6rem .75rem; border: 0; border-radius: 8px; background: transparent; color: #d3d6e1; text-align: left; white-space: nowrap; }
 .rail button:is([aria-current], :hover) { background: #342337; color: #fff; }

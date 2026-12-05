@@ -10,7 +10,7 @@ svg[data-px-icon] { flex-shrink: 0; }
 .px-mobile-nav a > span { display: grid; place-items: center; width: 46px; height: 30px; border-radius: 12px; }
 .px-mobile-nav a.active > span { color: var(--px-red); background: color-mix(in srgb, var(--px-red) 9%, var(--px-card)); }
 .px-mobile-nav svg { width: 21px; height: 21px; }
-.rx-navigation a.active svg { color: #e91427; }
+.rx-navigation a.active svg { color: var(--px-red); }
 
 @media (max-width: 1350px) and (min-width: 861px) {
   .px-header-inner { gap: 16px; }

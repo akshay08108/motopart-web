@@ -35,7 +35,7 @@
   z-index: -1;
   width: 280px;
   aspect-ratio: 1;
-  background: #ed101c;
+  background: var(--px-red);
   opacity: .11;
   -webkit-mask: url("/brand/account-card-gear.svg") center / contain no-repeat;
   mask: url("/brand/account-card-gear.svg") center / contain no-repeat;
@@ -74,7 +74,7 @@
 }
 
 .wordmark b {
-  color: #ed101c;
+  color: var(--px-wordmark-red);
   font-weight: inherit;
 }
 
@@ -99,7 +99,7 @@
   height: 2px;
   margin-top: 26px;
   border-radius: 2px;
-  background: #ed101c;
+  background: var(--px-red);
   transform-origin: left;
 }
 
