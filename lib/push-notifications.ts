@@ -2,6 +2,7 @@ import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import type { CustomerUser } from "@/lib/types";
 import { firebaseApp, firebaseAuth, firestore } from "@/lib/firebase";
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "./browser-storage";
+import { appRole } from "./app-role";
 import { createPushRegistration, pushRegistrationError } from "./push-registration";
 import { androidPush, usesAndroidPush, type PushPermission } from "./android-push";
 
@@ -64,6 +65,7 @@ const registrationManager = createPushRegistration({
 export async function registerPushNotifications(user: CustomerUser, request = true): Promise<PushRegistrationResult> {
   try {
     const native = usesAndroidPush();
+    if (native && user.activeRole !== appRole) return { enabled: false, reason: "Sign in with the account for this PartX app to enable notifications." };
     const permission = await pushNotificationPermission(request);
     if (permission !== "granted") return { enabled: false, reason: permission === "unsupported"
       ? "Push notifications are unavailable on this device."

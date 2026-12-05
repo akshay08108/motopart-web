@@ -615,7 +615,9 @@ service cloud.firestore {
         && request.resource.data.token is string
         && request.resource.data.token.size() >= 20
         && (request.resource.data.platform == 'web'
-          || (request.resource.data.platform == 'android' && request.resource.data.activeRole == 'customer' && isCustomer()))
+          || (request.resource.data.platform == 'android'
+            && ((request.resource.data.activeRole == 'customer' && isCustomer())
+              || (request.resource.data.activeRole == 'rider' && isRider()))))
         && request.resource.data.roles is list
         && request.resource.data.activeRole in request.resource.data.roles
         && request.resource.data.storeIds is list;
@@ -627,7 +629,9 @@ service cloud.firestore {
         && request.resource.data.token is string
         && request.resource.data.token.size() >= 20
         && (request.resource.data.platform == 'web'
-          || (request.resource.data.platform == 'android' && request.resource.data.activeRole == 'customer' && isCustomer()))
+          || (request.resource.data.platform == 'android'
+            && ((request.resource.data.activeRole == 'customer' && isCustomer())
+              || (request.resource.data.activeRole == 'rider' && isRider()))))
         && request.resource.data.roles is list
         && request.resource.data.activeRole in request.resource.data.roles
         && request.resource.data.storeIds is list;

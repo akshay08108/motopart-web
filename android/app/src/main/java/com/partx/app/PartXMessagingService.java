@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 public class PartXMessagingService extends FirebaseMessagingService {
     static final String OPEN_ORDER = "com.partx.app.OPEN_NOTIFICATION_ORDER";
-    private static final String CHANNEL_ID = "partx_order_updates";
+    static final String TOKEN_CHANGED = "com.partx.app.PUSH_TOKEN_CHANGED";
     private static final Pattern ORDER_LINK = Pattern.compile("/orders/([A-Za-z0-9_-]{1,80})");
 
     private static SharedPreferences preferences(Context context) {
@@ -39,6 +39,12 @@ public class PartXMessagingService extends FirebaseMessagingService {
     }
 
     @Override
+    public void onNewToken(String token) {
+        // An active WebView can update Firestore now. A closed app reconciles on its next launch.
+        sendBroadcast(new Intent(TOKEN_CHANGED).setPackage(getPackageName()));
+    }
+
+    @Override
     public void onMessageReceived(RemoteMessage message) {
         synchronized (PartXMessagingService.class) {
             Map<String, String> data = message.getData();
@@ -49,8 +55,11 @@ public class PartXMessagingService extends FirebaseMessagingService {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (title == null || body == null || !manager.areNotificationsEnabled()) return;
 
+            boolean rider = "com.partx.rider".equals(getPackageName());
+            String channelId = rider ? "partx_rider_assignments" : "partx_order_updates";
             if (Build.VERSION.SDK_INT >= 26) {
-                manager.createNotificationChannel(new NotificationChannel(CHANNEL_ID, "PartX order updates", NotificationManager.IMPORTANCE_HIGH));
+                manager.createNotificationChannel(new NotificationChannel(channelId,
+                    rider ? "PartX rider assignments" : "PartX order updates", NotificationManager.IMPORTANCE_HIGH));
             }
             String tag = data.getOrDefault("tag", "order");
             Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -59,7 +68,7 @@ public class PartXMessagingService extends FirebaseMessagingService {
                 open.setAction(OPEN_ORDER).putExtra("orderId", link.group(1)).putExtra("userId", userId);
             }
             PendingIntent tap = PendingIntent.getActivity(this, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification details = new NotificationCompat.Builder(this, CHANNEL_ID)
+            Notification details = new NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(R.drawable.ic_notification_partx)
                 .setContentTitle(title)
                 .setContentText(body)

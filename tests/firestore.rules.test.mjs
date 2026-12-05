@@ -454,6 +454,23 @@ test("users can register only their own notification devices", async () => {
   await assertSucceeds(deleteDoc(deviceRef));
 });
 
+test("native assignment alerts can be registered only by the active rider account", async () => {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, "users/push-rider"), { roles: ["rider"], activeRole: "rider", riderSelfRegistered: true });
+    await setDoc(doc(admin, "riders/push-rider"), { active: true });
+  });
+  const payload = { userId: "push-rider", token: "valid-rider-registration-token", platform: "android",
+    activeRole: "rider", roles: ["rider"], storeIds: [], updatedAt: serverTimestamp() };
+  const rider = environment.authenticatedContext("push-rider", { email_verified: true }).firestore();
+  const pending = environment.authenticatedContext("push-rider", { email_verified: false }).firestore();
+  const customer = environment.authenticatedContext("customer-1", { email_verified: true }).firestore();
+  await assertFails(setDoc(doc(customer, "notificationDevices", "rider-device"), payload));
+  await assertFails(setDoc(doc(pending, "notificationDevices", "rider-device"), payload));
+  await assertSucceeds(setDoc(doc(rider, "notificationDevices", "rider-device"), payload));
+  await assertSucceeds(updateDoc(doc(rider, "notificationDevices", "rider-device"), { token: "valid-new-rider-registration-token" }));
+});
+
 test("only the owning seller can remove or restore a failed payment without changing money/status", async () => {
   const id = "FAILED-ARCHIVE";
   await environment.withSecurityRulesDisabled(async (context) => setDoc(doc(context.firestore(), "orders", id), { ...pendingUpiOrder(), paymentStatus: "VERIFICATION_FAILED", orderStatus: "PAYMENT_VERIFICATION_PENDING" }));

@@ -10,9 +10,10 @@ export const androidPush = registerPlugin<{
   deleteToken(): Promise<void>;
   setRecipient(options: { userId?: string }): Promise<void>;
   clearRecipientUnless(options: { userId?: string }): Promise<void>;
+  addListener(event: "tokenChanged", callback: () => void): Promise<PluginListenerHandle>;
   addListener(event: "orderOpened", callback: (order: PushOrder) => void): Promise<PluginListenerHandle>;
 }>("PartXPush");
 
 export function usesAndroidPush() {
-  return appRole === "customer" && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("PartXPush");
+  return (appRole === "customer" || appRole === "rider") && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("PartXPush");
 }

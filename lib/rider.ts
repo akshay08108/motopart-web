@@ -103,8 +103,8 @@ export function useAfterSales(orderId: string, userId?: string) {
   return result?.key === key ? result : { requests: [], error: undefined };
 }
 
-export async function deliveryCall<T = { ok: boolean }>(name: "dispatchPartXDelivery" | "updatePartXDelivery" | "getPartXDeliveryCode" | "requestPartXAfterSale" | "quotePartXRoute" | "getPartXTracking" | "publishPartXRiderLocation", data: Record<string, unknown>): Promise<T> {
-  const localFunctions = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "1" && !process.env.NEXT_PUBLIC_PARTX_DELIVERY_API_URL;
+export async function deliveryCall<T = { ok: boolean }>(name: "dispatchPartXDelivery" | "updatePartXDelivery" | "getPartXDeliveryCode" | "requestPartXAfterSale" | "quotePartXRoute" | "getPartXTracking" | "publishPartXRiderLocation" | "updatePartXSellerOrder", data: Record<string, unknown>): Promise<T> {
+  const localFunctions = name !== "updatePartXSellerOrder" && process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "1" && !process.env.NEXT_PUBLIC_PARTX_DELIVERY_API_URL;
   if (!localFunctions) {
     const user = firebaseAuth.currentUser;
     if (!user) throw new Error("Sign in before updating a delivery.");

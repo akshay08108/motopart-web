@@ -2,8 +2,12 @@ package com.partx.app;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -19,6 +23,13 @@ import com.google.firebase.messaging.FirebaseMessaging;
     @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
 })
 public class PartXPushPlugin extends Plugin {
+    private final BroadcastReceiver tokenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            notifyListeners("tokenChanged", new JSObject());
+        }
+    };
+
     @PluginMethod
     public void notificationPermission(PluginCall call) {
         if (FirebaseApp.getApps(getContext()).isEmpty()) {
@@ -74,7 +85,15 @@ public class PartXPushPlugin extends Plugin {
 
     @Override
     public void load() {
+        ContextCompat.registerReceiver(getContext(), tokenReceiver,
+            new IntentFilter(PartXMessagingService.TOKEN_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
         publishOrder(getActivity().getIntent());
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        getContext().unregisterReceiver(tokenReceiver);
+        super.handleOnDestroy();
     }
 
     @Override

@@ -81,7 +81,7 @@ export function RiderShell({ children }: { children: React.ReactNode }) {
         {active?.state === "PICKED_UP" ? <RiderLocationSharing key={active.id} delivery={active}/> : null}
         {children}
       </>}
-      {profile?.active && <section className="rx-alert-settings"><div><Icon name="bell"/><span><b>Stay ready for your next pickup</b><small>{appRole === "rider" ? "Keep this app open for live assignments. Enable sound for this session." : notificationsEnabled ? "Push notifications enabled. Enable sound for this session." : "Enable assignment notifications and sound."}</small></span></div><button className="rx-secondary" type="button" onClick={() => {
+      {profile?.active && <section className="rx-alert-settings"><div><Icon name="bell"/><span><b>Stay ready for your next pickup</b><small>{notificationsEnabled ? "Assignment notifications are enabled." : "Enable notifications to get new assignments when PartX is in the background."}</small></span></div><button className="rx-secondary" type="button" onClick={() => {
         try { if (!audio.current && "AudioContext" in window) audio.current = new AudioContext(); void audio.current?.resume().catch(() => undefined); } catch { /* Push alerts can still work without browser audio. */ }
         if (appRole === "rider") { setNotice("Assignment sound enabled for this session. Keep the app open to receive live updates."); return; }
         void enableNotifications().then((enabled) => setNotice(enabled ? "Assignment notifications enabled. Sound is available while this portal is open." : "Check notification permissions to receive assignment alerts.")).catch(() => setNotice("Notifications could not be enabled. Check your browser settings and try again."));

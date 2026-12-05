@@ -31,13 +31,14 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        if (!"com.partx.app".equals(getPackageName()) || getBridge() == null) return;
+        boolean customer = "com.partx.app".equals(getPackageName());
+        if ((!customer && !"com.partx.rider".equals(getPackageName())) || getBridge() == null) return;
 
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         if (preferences.getBoolean(STARTUP_PERMISSIONS_REQUESTED, false)) return;
 
         List<String> permissions = new ArrayList<>();
-        if (!isGranted(Manifest.permission.ACCESS_COARSE_LOCATION) && !isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (customer && !isGranted(Manifest.permission.ACCESS_COARSE_LOCATION) && !isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }

@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
+import { Network } from "@capacitor/network";
+import { appRole } from "@/lib/app-role";
 import { GoogleAuthProvider, browserLocalPersistence, browserSessionPersistence, setPersistence, createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
 import { arrayUnion, collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import type { AppLocation, CartLine, CustomerUser, Garage, LiveAnnouncement, Order, OrderStage, PartnerStore, PaymentMethod, PaymentOrderStatus, Product, SellerPaymentStatus, SellerProduct, StorePaymentSettings, UserRole, Vehicle, VerifiedProductFitment } from "@/lib/types";
@@ -243,14 +245,21 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let checking = false;
+    let refreshQueued = false;
     const native = usesAndroidPush();
+    const pushUser = native && user?.activeRole !== appRole ? null : user;
     async function refreshNotifications() {
-      if (checking || cancelled) return;
+      if (cancelled || (native && !firebaseHydrated)) return;
+      if (checking) {
+        refreshQueued = true;
+        return;
+      }
       checking = true;
       try {
-        if (native && firebaseHydrated) await androidPush.clearRecipientUnless({ userId: user?.id });
+        if (native) await androidPush.clearRecipientUnless({ userId: pushUser?.id });
         const permission = await pushNotificationPermission();
-        const result = user && permission === "granted" ? await registerPushNotifications(user, false) : null;
+        if (cancelled) return;
+        const result = pushUser && permission === "granted" ? await registerPushNotifications(pushUser, false) : null;
         if (cancelled) return;
         setNotificationPermission(permission);
         setNotificationsEnabled(result?.enabled ?? false);
@@ -259,15 +268,29 @@ export function PartXProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) setNotificationsEnabled(false);
       } finally {
         checking = false;
+        if (refreshQueued) {
+          refreshQueued = false;
+          void refreshNotifications();
+        }
       }
     }
     void refreshNotifications();
-    const foreground = native ? CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+    if (!native) return () => { cancelled = true; };
+    const tokenChanges = androidPush.addListener("tokenChanged", () => void refreshNotifications());
+    const foreground = CapacitorApp.addListener("appStateChange", ({ isActive }) => {
       if (isActive) void refreshNotifications();
-    }) : undefined;
+    });
+    const connection = Network.addListener("networkStatusChange", ({ connected }) => {
+      if (!connected) return;
+      void CapacitorApp.getState().then(({ isActive }) => {
+        if (isActive) void refreshNotifications();
+      }).catch(() => undefined);
+    });
     return () => {
       cancelled = true;
-      void foreground?.then((handle) => handle.remove()).catch(() => undefined);
+      for (const listener of [tokenChanges, foreground, connection]) {
+        void listener.then((handle) => handle.remove()).catch(() => undefined);
+      }
     };
   }, [user, firebaseHydrated]);
 

@@ -207,7 +207,7 @@ export function createRiderCore(database, runtime) {
       const rider = riderSnapshot.data();
       const secret = secretSnapshot.data();
       if (!delivery || delivery.riderId !== uid || !rider?.active) fail("permission-denied", "This delivery is not assigned to your active rider account.");
-      if (action === "complete" && delivery.state === "DELIVERED") return { ok: true };
+      if (action === "complete" && delivery.state === "DELIVERED") return runtime.markUnchanged ? { ok: true, unchanged: true } : { ok: true };
       if (action === "exchange" && delivery.exchangeAt) return { ok: true };
       if (rider.activeDeliveryId !== deliveryId || !ACTIVE_DELIVERY_STATES.includes(delivery.state)) fail("failed-precondition", "This delivery is no longer active.");
       const orderRef = database.doc(`orders/${delivery.orderId}`);

@@ -73,7 +73,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await Promise.all(pending.splice(0));
-  for (const name of ["users", "riders", "stores", "orders", "products", "razorpayOrders", "deliveries", "deliverySecrets", "notificationDevices", "tickets", "adminPaymentReviews", "riderPayouts"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["users", "riders", "stores", "orders", "products", "paymentReferences", "razorpayOrders", "deliveries", "deliverySecrets", "notificationDevices", "tickets", "adminPaymentReviews", "riderPayouts"]) await db.recursiveDelete(db.collection(name));
   gatewayOrder = gatewayPayment = gatewayTransfer = null; gatewayCreates = 0;
   databaseRequests = 0; notifications = []; abortNextCommit = false; routeBroken = false; worker = createWorker({ fetcher: testFetch });
   const order = { customerId: "customer", sellerId: "seller", storeId: "store", customer: { name: "Customer", phone: "+919999999999" }, status: "Packed", stage: "Preparing", orderStatus: "PLACED", paymentStatus: "PAYMENT_DUE", paymentMethod: "cod", fulfilment: "delivery", totalAmount: 199, total: 199, deliveryLocation: point, items: [{ productName: "Filter", partNumber: "F1", quantity: 2 }, { productName: "Oil", partNumber: "O1", quantity: 1 }] };
@@ -149,6 +149,67 @@ test("REST transactions deliver an order with OTP, exact server time, COD collec
   assert.equal(web?.data.userId, undefined);
   assert.equal(web?.webpush.fcm_options.link, "/orders/order");
   assert.ok(notifications.every((message) => !JSON.stringify(message).includes(code)));
+});
+
+test("seller order milestones send one push per actual transition only to the customer", async () => {
+  await db.doc("orders/order").update({ status: "New", stage: "Confirmed", fulfilment: "delivery" });
+  await db.doc("notificationDevices/customer").update({ platform: "android", activeRole: "customer" });
+  const update = (actor, status) => call("updatePartXSellerOrder", actor, { action: "updateStatus", orderId: "order", status });
+  assert.equal((await update("other-customer", "Accepted")).status, 403);
+  assert.equal((await update("seller", "Delivered")).status, 409);
+  for (const stage of ["Accepted", "Packing", "Packed", "Dispatched", "Delivered"]) {
+    assert.equal((await update("seller", stage)).status, 200);
+    assert.equal((await update("seller", stage)).status, 200);
+  }
+  await Promise.all(pending.splice(0));
+  assert.equal((await db.doc("orders/order").get()).data().stage, "Delivered");
+  assert.deepEqual(notifications.map(({ message }) => message.data.title).sort(), [
+    "Seller accepted your order", "Your order is being prepared", "Your order is packed",
+    "Your order was handed to the courier", "Your PartX order was delivered",
+  ].sort());
+  assert.ok(notifications.every(({ message }) => message.token === "customer-local-test-notification-token"
+    && message.data.userId === "customer" && message.data.link === "/orders/order"
+    && message.android.restricted_package_name === "com.partx.app"));
+  assert.equal(new Set(notifications.map(({ message }) => message.data.tag)).size, 5);
+});
+
+test("seller payment confirmation is atomic and sends one push after stock is committed", async () => {
+  await Promise.all([
+    db.doc("orders/order").update({
+      paymentMethod: "upi", paymentStatus: "PAYMENT_SUBMITTED", orderStatus: "PAYMENT_VERIFICATION_PENDING",
+      upiTransactionReference: "123456789012", items: [{ productId: "filter", quantity: 1 }, { productId: "filter", quantity: 2 }],
+    }),
+    db.doc("paymentReferences/123456789012").set({ storeId: "store", orderId: "order", status: "PAYMENT_SUBMITTED" }),
+    db.doc("products/filter").set({ stock: 2, storeId: "store" }),
+  ]);
+  const confirm = (actor) => call("updatePartXSellerOrder", actor, { action: "confirmPayment", orderId: "order" });
+  assert.equal((await confirm("customer")).status, 403);
+  assert.equal((await confirm("seller")).status, 409);
+  assert.equal((await db.doc("orders/order").get()).data().paymentStatus, "PAYMENT_SUBMITTED");
+  assert.equal((await db.doc("products/filter").get()).data().stock, 2);
+  assert.equal(notifications.length, 0);
+  await db.doc("products/filter").update({ stock: 3 });
+  assert.equal((await confirm("seller")).status, 200);
+  assert.equal((await confirm("seller")).status, 200);
+  await Promise.all(pending.splice(0));
+  assert.equal((await db.doc("products/filter").get()).data().stock, 0);
+  assert.equal((await db.doc("paymentReferences/123456789012").get()).data().status, "PAID");
+  assert.equal((await db.doc("orders/order").get()).data().paymentStatus, "PAID");
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].message.data.title, "Payment confirmed");
+  assert.doesNotMatch(JSON.stringify(notifications[0]), /123456789012/);
+});
+
+test("a new assignment notifies the assigned native rider and the customer", async () => {
+  await db.doc("notificationDevices/rider").update({ platform: "android", activeRole: "rider" });
+  await assigned();
+  await Promise.all(pending.splice(0));
+  const riderAlert = notifications.find(({ message }) => message.data.title === "New PartX delivery assignment")?.message;
+  assert.equal(riderAlert?.token, "rider-local-test-notification-token");
+  assert.equal(riderAlert?.data.userId, "rider");
+  assert.equal(riderAlert?.data.link, "/rider");
+  assert.equal(riderAlert?.android.restricted_package_name, "com.partx.rider");
+  assert.ok(notifications.some(({ message }) => message.data.title === "PartX rider assigned" && message.token.startsWith("customer-")));
 });
 
 test("REST retry handles aborted commits without partial or duplicate assignments", async () => {

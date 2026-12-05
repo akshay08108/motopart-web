@@ -211,7 +211,7 @@ export function createRazorpay(database, env, fetcher, roadRoute) {
         paymentStatus: "PAID", orderStatus: "PLACED", eta: "Razorpay test payment confirmed",
         paymentReference: payment.id, paymentVerifiedAt: SERVER_TIMESTAMP, updatedAt: SERVER_TIMESTAMP,
       });
-      return { paid: true, newlyPaid: true, sellerId: order.sellerId, orderId };
+      return { paid: true, newlyPaid: true, sellerId: order.sellerId, customerId: order.customerId, storeName: order.storeName, paymentMethod: order.paymentMethod, paymentMode: order.paymentMode, orderId };
     });
   }
 

@@ -11,6 +11,7 @@ import { usePartX } from "./app-provider";
 import { isValidUpiId } from "@/lib/upi-payments";
 import { readBrowserStorage, writeBrowserStorage } from "@/lib/browser-storage";
 import { formatDeliveryTime } from "@/lib/delivery-time";
+import { deliveryCall } from "@/lib/rider";
 
 type NewTicket = Pick<SellerTicket, "orderId" | "issue" | "message"> & { customer?: SellerTicket["customer"] };
 type SellerAlert = { kind: "order"; order: SellerOrder } | { kind: "payment"; order: SellerOrder } | { kind: "ticket"; ticket: SellerTicket };
@@ -347,42 +348,7 @@ export function SellerProvider({ children }: { children: React.ReactNode }) {
     },
     confirmPayment: async (orderId) => {
       if (!user || user.activeRole !== "seller") throw new Error("Sign in as a seller to verify payments.");
-      await runTransaction(firestore, async (transaction) => {
-        const orderRef = doc(firestore, "orders", orderId);
-        const orderSnapshot = await transaction.get(orderRef);
-        if (!orderSnapshot.exists()) throw new Error("The payment order could not be found.");
-        const data = orderSnapshot.data();
-        if (!user.storeIds?.includes(String(data.storeId ?? ""))) throw new Error("You cannot verify another seller's payment.");
-        if (data.paymentStatus !== "PAYMENT_SUBMITTED") throw new Error("This payment is not awaiting verification.");
-        const reference = String(data.upiTransactionReference ?? "");
-        if (!reference) throw new Error("The customer has not submitted a UTR.");
-        const referenceRef = doc(firestore, "paymentReferences", reference);
-        const referenceSnapshot = await transaction.get(referenceRef);
-        if (!referenceSnapshot.exists() || referenceSnapshot.data().orderId !== orderId) throw new Error("The submitted UTR record is missing or belongs to another order.");
-        if (referenceSnapshot.data().status === "PAID" && referenceSnapshot.data().orderId !== orderId) throw new Error("This UTR has already been used for another paid order.");
-        const items = Array.isArray(data.items) ? data.items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object") : [];
-        const productRefs = items.map((item) => doc(firestore, "products", String(item.productId ?? "")));
-        const productSnapshots = await Promise.all(productRefs.map((productRef) => transaction.get(productRef)));
-        productSnapshots.forEach((productSnapshot, index) => {
-          if (!productSnapshot.exists()) throw new Error("An ordered product is no longer available.");
-          const productData = productSnapshot.data();
-          const quantity = Number(items[index].quantity ?? 0);
-          const currentStock = Number(productData.stock ?? 0);
-          if (productData.storeId !== data.storeId) throw new Error("An ordered product no longer belongs to this store.");
-          if (!Number.isInteger(quantity) || quantity <= 0 || currentStock < quantity) throw new Error(`Insufficient stock for ${String(items[index].productName ?? "an order item")}.`);
-        });
-        productSnapshots.forEach((productSnapshot, index) => {
-          const quantity = Number(items[index].quantity);
-          const nextStock = Number(productSnapshot.data()?.stock ?? 0) - quantity;
-          transaction.update(productRefs[index], { stock: nextStock, status: nextStock > 0 ? "published" : "out-of-stock", lastOrderId: orderId, updatedAt: serverTimestamp() });
-        });
-        transaction.update(referenceRef, { status: "PAID", paymentVerifiedBy: user.id, paymentVerifiedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-        transaction.update(orderRef, {
-          paymentStatus: "PAID", orderStatus: "PLACED", status: "New", stage: "Confirmed",
-          eta: data.fulfilment === "pickup" ? "Ready in 45 minutes" : "Tomorrow by 11 AM",
-          paymentVerifiedBy: user.id, paymentVerifiedAt: serverTimestamp(), updatedAt: serverTimestamp(),
-        });
-      });
+      await deliveryCall("updatePartXSellerOrder", { orderId, action: "confirmPayment" });
     },
     markPaymentNotFound: async (orderId) => {
       if (!user || user.activeRole !== "seller") throw new Error("Sign in as a seller to review payments.");
@@ -412,19 +378,7 @@ export function SellerProvider({ children }: { children: React.ReactNode }) {
     },
     updateOrderStatus: async (orderId, status) => {
       if (!user || user.activeRole !== "seller") throw new Error("Sign in as the seller to update this order.");
-      await runTransaction(firestore, async (transaction) => {
-        const orderRef = doc(firestore, "orders", orderId);
-        const snapshot = await transaction.get(orderRef);
-        if (!snapshot.exists()) throw new Error("Order not found.");
-        const data = snapshot.data();
-        if (!user.storeIds?.includes(String(data.storeId))) throw new Error("This order belongs to another store.");
-        if (data.status === "Delivered" || data.stage === "Delivered") {
-          if (status === "Delivered") return;
-          throw new Error("A delivered order cannot be reopened.");
-        }
-        transaction.update(orderRef, { status, stage: customerStageForSellerStatus[status],
-          ...(status === "Delivered" ? { eta:"Delivered", deliveredAt:serverTimestamp() } : {}), updatedAt:serverTimestamp() });
-      });
+      await deliveryCall("updatePartXSellerOrder", { orderId, action: "updateStatus", status });
       updateOrderStage(orderId, customerStageForSellerStatus[status]);
     },
     addTicket: async (ticket) => {
